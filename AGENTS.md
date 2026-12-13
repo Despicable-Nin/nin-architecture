@@ -46,6 +46,50 @@ Notes:
 
 Frontend types mirror these DTOs by hand — **any DTO/endpoint change requires updating `espasyo/nextjs-auth-app/src/types/` the same day** (see root `AGENTS.md`).
 
+## Session Hand-off: espasyo.API Exploration (2026-12-13)
+
+**Status:** Discovery complete. No code changes made.
+
+### Project distinction
+| Project | Role |
+|---------|------|
+| `espasyo.API/` | **New main API project** — minimal starter template, single WeatherForecast endpoint only. Target for future work. |
+| `espasyo.WebAPI/` | Legacy production API — all business endpoints live here. Depends on Application + Infrastructure layers. |
+
+### espasyo.API inventory (current state)
+- **1 controller:** `WeatherForecastController` — `GET /weatherforecast` (template endpoint, no auth, no DB).
+- **Program.cs:** Minimal pipeline — `AddOpenApi()`, `MapOpenApi()`, `UseHttpsRedirection()`, `UseAuthorization()`. No DI registration for Application/Infrastructure layers.
+- **appsettings.json:** Default logging only. No connection string, no JWT config.
+- **espasyo.API.http:** Single test request to `GET /weatherforecast` on port 5145.
+
+### espasyo.WebAPI inventory (reference — not touched)
+| Controller | Route prefix | Endpoints | Auth |
+|------------|-------------|-----------|------|
+| `UserController` | `api/user` | POST `/login`, POST `/refresh` | None |
+| `IncidentController` | `api/incident` | POST/GET/PUT/DELETE + `/forecast/*`, `/anomalies` | None (Authorize commented out) |
+| `AnalysisRunController` | `api/analysis-runs` | CRUD on analysis runs | None |
+| `ForecastRunController` | `api/forecastrun` | POST/GET/DELETE + `/results`, `/spatial-data`, `/time-of-day-data`, `/monthly-risk-periods`, `/historical-data`, `/evaluate` | None |
+| `ForecastPreferencesController` | `api/forecast/preferences` | GET/PUT by userId | None |
+| `ManpowerController` | `api/manpower` | CRUD + `/analyze`, `/allocate-dynamic`, `/summary/{year}`, `/precincts`, `/precincts/upsert`, `/shifts` | None |
+| `PrecinctsController` | `api/precincts` | GET `/streets`, GET `/{code}/streets` (file-based JSON) | None |
+| `StreetController` | `api/street` | GET/POST | None (Authorize commented out) |
+| `GeocodingController` | `api/geocoding` | GET `/?address=...` | None |
+
+**Total:** 9 controllers, ~35 endpoints across espasyo.WebAPI.
+
+### Key findings
+1. **Auth is disabled on all business endpoints** — `[Authorize]` commented out or absent; JWT infrastructure exists but unused.
+2. **Dual DB support** — SQL Server + SQLite contexts injected; runtime config selects provider.
+3. **CQRS via MediatR** — Most endpoints delegate to commands/queries in Application layer.
+4. **Startup behavior** — Auto-migrates DB, seeds admin user (`admin@example.com` / `Admin@123`).
+5. **CORS** — Allows `localhost:3000`, `localhost:17001` and HTTPS variants.
+6. **espasyo.API is a blank slate** — no Application/Infrastructure references, no JWT, no DB, no middleware beyond defaults. Ready for migration or new design.
+
+### Next steps (pending user direction)
+- Migrate espasyo.WebAPI endpoints into espasyo.API?
+- Rebuild espasyo.API as the new production host?
+- Any other restructuring?
+
 ## Constraints (enforced)
 
 1. **Controllers are thin.** HTTP plumbing, model binding, and `IActionResult` mapping only. Business logic belongs in `espasyo.Application` use cases; data access behind repository interfaces.

@@ -31,6 +31,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "nin-architecture.AppHost", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "nin-architecture.ServiceDefaults", "nin-architecture.ServiceDefaults\nin-architecture.ServiceDefaults.csproj", "{76924D5B-F007-3DD3-34C0-2025BA7528E9}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "espasyo.API", "espasyo.API\espasyo.API.csproj", "{6111CC7A-1FFF-40A6-BA30-F00F4DC1C6AF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -73,6 +75,10 @@ Global
 		{76924D5B-F007-3DD3-34C0-2025BA7528E9}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{76924D5B-F007-3DD3-34C0-2025BA7528E9}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{76924D5B-F007-3DD3-34C0-2025BA7528E9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6111CC7A-1FFF-40A6-BA30-F00F4DC1C6AF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6111CC7A-1FFF-40A6-BA30-F00F4DC1C6AF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6111CC7A-1FFF-40A6-BA30-F00F4DC1C6AF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6111CC7A-1FFF-40A6-BA30-F00F4DC1C6AF}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -84,6 +90,7 @@ Global
 		{CE7243BC-EEE2-4CC9-8F58-0DF5602CAF32} = {621ECE6B-9A2E-4DEE-A67E-E854C6175F93}
 		{7F113CA4-5809-4213-AEE8-D8F30E4E8A8C} = {621ECE6B-9A2E-4DEE-A67E-E854C6175F93}
 		{6D8C4CAB-D9CA-4101-A62A-4918F712098B} = {C12BB6E2-1939-4FE1-963B-D872D619D498}
+		{6111CC7A-1FFF-40A6-BA30-F00F4DC1C6AF} = {621ECE6B-9A2E-4DEE-A67E-E854C6175F93}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {10A07857-64C3-4A86-8380-F62EBF3A2EE7}

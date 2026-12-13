@@ -1,0 +1,6 @@
+@espasyo.API_HostAddress = http://localhost:5145
+
+GET {{espasyo.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

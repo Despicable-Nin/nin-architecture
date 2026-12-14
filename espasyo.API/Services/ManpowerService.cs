@@ -2,11 +2,17 @@ using espasyo.API.Models;
 
 namespace espasyo.API.Services;
 
-public class ManpowerService
+public class ManpowerService : IManpowerService
 {
     private static readonly Dictionary<Guid, ManpowerDto> _manpower = new();
     private static readonly Dictionary<string, PrecinctData> _precincts = new();
     private static int _nextId = 1;
+
+    public void Clear()
+    {
+        _manpower.Clear();
+        _precincts.Clear();
+    }
 
     public Task<ManpowerDto[]> GetAllAsync()
     {

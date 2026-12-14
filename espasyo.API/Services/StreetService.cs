@@ -6,7 +6,7 @@ public record StreetDto(Guid Id, string Name, string PrecinctCode, DateTime Crea
 
 public record CreateStreetCommand(string Name, string PrecinctCode);
 
-public class StreetService
+public class StreetService : IStreetService
 {
     private static readonly Dictionary<Guid, StreetDto> _streets = new();
     private static int _nextId = 1;
@@ -23,5 +23,10 @@ public class StreetService
         var dto = new StreetDto(id, command.Name, command.PrecinctCode, now);
         _streets[id] = dto;
         return dto;
+    }
+
+    public void Clear()
+    {
+        _streets.Clear();
     }
 }

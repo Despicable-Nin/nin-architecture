@@ -2,7 +2,7 @@ using espasyo.API.Models;
 
 namespace espasyo.API.Services;
 
-public class PrecinctsService
+public class PrecinctsService : IPrecinctsService
 {
     private static readonly Dictionary<string, string> PrecinctFileMap = new(StringComparer.OrdinalIgnoreCase)
     {

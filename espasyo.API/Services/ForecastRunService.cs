@@ -2,7 +2,7 @@ using espasyo.API.Models;
 
 namespace espasyo.API.Services;
 
-public class ForecastRunService
+public class ForecastRunService : IForecastRunService
 {
     private static readonly List<ForecastRunDto> _runs = new();
     private static readonly Dictionary<Guid, List<object>> _results = new();
@@ -74,5 +74,15 @@ public class ForecastRunService
         if (run == null)
             throw new ArgumentException($"Forecast run {command.ForecastRunId} not found");
         return Task.FromResult(run);
+    }
+
+    public void Clear()
+    {
+        _runs.Clear();
+        _results.Clear();
+        _spatialData.Clear();
+        _timeOfDayData.Clear();
+        _riskPeriods.Clear();
+        _historicalData.Clear();
     }
 }

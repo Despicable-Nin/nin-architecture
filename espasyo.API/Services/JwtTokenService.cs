@@ -5,7 +5,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace espasyo.API.Services;
 
-public class JwtTokenService(IConfiguration configuration)
+public class JwtTokenService(IConfiguration configuration) : IJwtTokenService
 {
     private string Issuer => configuration["JwtSettings:ValidIssuer"]!;
     private string Audience => configuration["JwtSettings:ValidAudience"]!;

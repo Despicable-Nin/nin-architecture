@@ -2,7 +2,7 @@ using espasyo.API.Models;
 
 namespace espasyo.API.Services;
 
-public class AnalysisRunService
+public class AnalysisRunService : IAnalysisRunService
 {
     private static readonly List<AnalysisRunDto> _runs = new();
 
@@ -38,5 +38,10 @@ public class AnalysisRunService
         if (run == null) return Task.FromResult(false);
         _runs.Remove(run);
         return Task.FromResult(true);
+    }
+
+    public void Clear()
+    {
+        _runs.Clear();
     }
 }

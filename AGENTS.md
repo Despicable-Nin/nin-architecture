@@ -122,6 +122,36 @@ Frontend types mirror these DTOs by hand — **any DTO/endpoint change requires 
 4. Frontend type sync for all migrated DTOs
 5. Integration testing against Swagger UI
 
+## Session Hand-off: espasyo.API Final Slice + Commit (2026-12-14)
+
+**Status:** All remaining controllers committed to `master` — 22 files changed, 1114 insertions, 75 deletions. Pushed successfully.
+
+### What was completed this session
+| Slice | Controller | Endpoints | Files Created/Modified |
+|-------|-----------|-----------|----------------------|
+| 6 | ForecastPreferencesController | 2 | `ForecastPreferencesDto.cs` (fixed CS7036), `ForecastPreferencesService.cs`, `ForecastPreferencesController.cs` |
+| 7 | ManpowerController | 12 | `ManpowerDto.cs`, `ManpowerService.cs`, `ManpowerController.cs` |
+| 8 | PrecinctsController | 2 | `PrecinctsDto.cs`, `PrecinctsService.cs`, `PrecinctsController.cs` |
+| 9 | StreetController | 2 | `StreetService.cs`, `StreetController.cs` |
+| 10 | GeocodingController | 1 | `GeocodeService.cs`, `GeocodingController.cs` |
+
+### Commit details
+- **Branch:** `master`
+- **Commit:** `2974f99` — "Migrate all 9 controllers from espasyo.WebAPI to espasyo.API — 48 endpoints with in-memory storage"
+- **Files:** 22 changed (13 new files, 9 modified)
+- **Push:** ✅ successful
+
+### Known issues resolved this session
+- **CS7036** — `ForecastPreferencesDto` record had all required positional parameters but was instantiated with only `userId`. Fixed by adding default values to all parameters after `UserId` plus a secondary constructor: `public ForecastPreferencesDto(string userId) : this(userId, 6, 0.95, "Linear", true, true, false, 10, null, null) { }`
+- **CS0029** — `GeocodeService` return type mismatch (`double` vs `double?`). Fixed by casting to nullable: `(double?)lat, (double?)lng`.
+
+### Remaining work (unchanged from prior hand-off)
+1. Wire up EF Core + SQL Server connection in espasyo.API
+2. Enable JWT auth middleware and `[Authorize]` on endpoints
+3. Replace in-memory services with repository pattern
+4. Frontend type sync for all migrated DTOs
+5. Integration testing against Swagger UI
+
 ## Constraints (enforced)
 
 1. **Controllers are thin.** HTTP plumbing, model binding, and `IActionResult` mapping only. Business logic belongs in `espasyo.Application` use cases; data access behind repository interfaces.

@@ -2,7 +2,7 @@ using espasyo.API.Models;
 
 namespace espasyo.API.Services;
 
-public class ForecastPreferencesService
+public class ForecastPreferencesService : IForecastPreferencesService
 {
     private static readonly Dictionary<string, ForecastPreferencesDto> _preferences = new();
 

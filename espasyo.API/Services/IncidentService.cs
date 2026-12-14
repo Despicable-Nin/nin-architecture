@@ -2,7 +2,7 @@ using espasyo.API.Models;
 
 namespace espasyo.API.Services;
 
-public class IncidentService
+public class IncidentService : IIncidentService
 {
     private static readonly List<IncidentDto> _incidents = new();
     private static int _nextId = 1;

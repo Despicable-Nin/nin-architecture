@@ -1,4 +1,4 @@
-# Migration Status — espasyo.WebAPI → espasyo.API
+ye# Migration Status — espasyo.WebAPI → espasyo.API
 
 ## 1. UserController (api/user)
 | # | Method | Route | Status |
@@ -74,38 +74,85 @@
 ## 5. ForecastPreferencesController (api/forecast/preferences)
 | # | Method | Route | Status |
 |---|--------|-------|--------|
-| 5.1 | GetPreferences | GET /{userId} | no |
-| 5.2 | UpdatePreferences | PUT /{userId} | no |
+| 5.1 | GetPreferences | GET /{userId} | **yes** |
+| 5.2 | UpdatePreferences | PUT /{userId} | **yes** |
+
+### Completed
+- DTOs: `ForecastPreferencesDto`, `UpdatePreferencesRequest` ✅
+- Service: `ForecastPreferencesService` (in-memory CRUD) ✅
+- Controller: `ForecastPreferencesController` (2 endpoints) ✅
+- DI registered in `Program.cs` ✅
 
 ## 6. ManpowerController (api/manpower)
 | # | Method | Route | Status |
 |---|--------|-------|--------|
-| 6.1 | GetManpower | GET / | no |
-| 6.2 | CreateManpower | POST / | no |
-| 6.3 | UpsertManpower | POST /upsert | no |
-| 6.4 | GetManpowerById | GET /{id:guid} | no |
-| 6.5 | GetManpowerByPrecinct | GET /precinct/{precinctId:guid} | no |
-| 6.6 | UpdateManpower | PUT /{id:guid} | no |
-| 6.7 | AnalyzeManpowerNeeds | POST /analyze | no |
-| 6.8 | CalculateDynamicAllocation | POST /allocate-dynamic | no |
-| 6.9 | GetManpowerSummary | GET /summary/{year} | no |
-| 6.10 | GetPrecincts | GET /precincts | no |
-| 6.11 | UpsertPrecincts | POST /precincts/upsert | no |
-| 6.12 | GetAvailableShifts | GET /shifts | no |
+| 6.1 | GetManpower | GET / | **yes** |
+| 6.2 | CreateManpower | POST / | **yes** |
+| 6.3 | UpsertManpower | POST /upsert | **yes** |
+| 6.4 | GetManpowerById | GET /{id:guid} | **yes** |
+| 6.5 | GetManpowerByPrecinct | GET /precinct/{precinctId:guid} | **yes** |
+| 6.6 | UpdateManpower | PUT /{id:guid} | **yes** |
+| 6.7 | AnalyzeManpowerNeeds | POST /analyze | **yes** |
+| 6.8 | CalculateDynamicAllocation | POST /allocate-dynamic | **yes** |
+| 6.9 | GetManpowerSummary | GET /summary/{year} | **yes** |
+| 6.10 | GetPrecincts | GET /precincts | **yes** |
+| 6.11 | UpsertPrecincts | POST /precincts/upsert | **yes** |
+| 6.12 | GetAvailableShifts | GET /shifts | **yes** |
+
+### Completed
+- DTOs: `ManpowerDto`, `CreateManpowerCommand`, `UpdateManpowerCommand`, etc. ✅
+- Service: `ManpowerService` (in-memory CRUD + analysis) ✅
+- Controller: `ManpowerController` (12 endpoints) ✅
+- DI registered in `Program.cs` ✅
 
 ## 7. PrecinctsController (api/precincts)
 | # | Method | Route | Status |
 |---|--------|-------|--------|
-| 7.1 | GetAllPrecinctStreets | GET /streets | no |
-| 7.2 | GetPrecinctStreets | GET /{code}/streets | no |
+| 7.1 | GetAllPrecinctStreets | GET /streets | **yes** |
+| 7.2 | GetPrecinctStreets | GET /{code}/streets | **yes** |
+
+### Completed
+- DTOs: `PrecinctStreetsResponse`, `AllPrecinctStreetsSummary` ✅
+- Service: `PrecinctsService` (in-memory precinct-street data) ✅
+- Controller: `PrecinctsController` (2 endpoints) ✅
+- DI registered in `Program.cs` ✅
 
 ## 8. StreetController (api/street)
 | # | Method | Route | Status |
 |---|--------|-------|--------|
-| 8.1 | Get | GET / | no |
-| 8.2 | Post | POST / | no |
+| 8.1 | Get | GET / | **yes** |
+| 8.2 | Post | POST / | **yes** |
+
+### Completed
+- DTOs: `StreetDto`, `CreateStreetCommand` ✅
+- Service: `StreetService` (in-memory CRUD) ✅
+- Controller: `StreetController` (2 endpoints) ✅
+- DI registered in `Program.cs` ✅
 
 ## 9. GeocodingController (api/geocoding)
 | # | Method | Route | Status |
 |---|--------|-------|--------|
-| 9.1 | Geocode | GET /?address=... | no |
+| 9.1 | Geocode | GET /?address=... | **yes** |
+
+### Completed
+- Interface: `IGeocodeService` ✅
+- Implementation: `GeocodeService` (mock) ✅
+- Controller: `GeocodingController` (1 endpoint) ✅
+- DI registered in `Program.cs` ✅
+
+---
+
+## Migration Complete — All 9 controllers migrated ✅
+
+| # | Controller | Endpoints | Status |
+|---|------------|-----------|--------|
+| 1 | UserController | 2 | ✅ |
+| 2 | IncidentController | 13 | ✅ |
+| 3 | AnalysisRunController | 4 | ✅ |
+| 4 | ForecastRunController | 10 | ✅ |
+| 5 | ForecastPreferencesController | 2 | ✅ |
+| 6 | ManpowerController | 12 | ✅ |
+| 7 | PrecinctsController | 2 | ✅ |
+| 8 | StreetController | 2 | ✅ |
+| 9 | GeocodingController | 1 | ✅ |
+| **Total** | | **48 endpoints** | **All migrated** |

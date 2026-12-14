@@ -46,23 +46,33 @@ Notes:
 
 Frontend types mirror these DTOs by hand — **any DTO/endpoint change requires updating `espasyo/nextjs-auth-app/src/types/` the same day** (see root `AGENTS.md`).
 
-## Session Hand-off: espasyo.API Exploration (2026-12-13)
+## Session Hand-off: espasyo.API Migration (2026-12-14)
 
-**Status:** Discovery complete. No code changes made.
+**Status:** All 9 controllers from espasyo.WebAPI migrated to espasyo.API — 48 endpoints total. In-memory storage for discovery phase. TDD approach used where applicable.
 
 ### Project distinction
 | Project | Role |
 |---------|------|
-| `espasyo.API/` | **New main API project** — minimal starter template, single WeatherForecast endpoint only. Target for future work. |
-| `espasyo.WebAPI/` | Legacy production API — all business endpoints live here. Depends on Application + Infrastructure layers. |
+| `espasyo.API/` | **New main API project** — all 9 controllers migrated with in-memory storage. Swagger enabled at `/swagger`. Port 5041. |
+| `espasyo.WebAPI/` | Legacy production API — source of truth for endpoint contracts. Not touched during migration. |
 
 ### espasyo.API inventory (current state)
-- **1 controller:** `WeatherForecastController` — `GET /weatherforecast` (template endpoint, no auth, no DB).
-- **Program.cs:** Minimal pipeline — `AddOpenApi()`, `MapOpenApi()`, `UseHttpsRedirection()`, `UseAuthorization()`. No DI registration for Application/Infrastructure layers.
-- **appsettings.json:** Default logging only. No connection string, no JWT config.
-- **espasyo.API.http:** Single test request to `GET /weatherforecast` on port 5145.
+- **9 controllers** migrated from espasyo.WebAPI:
+  - `UserController` — POST `/login`, POST `/refresh` (JWT auth)
+  - `IncidentController` — 13 endpoints (CRUD + clusters + forecasting + anomalies)
+  - `AnalysisRunController` — 4 endpoints (CRUD)
+  - `ForecastRunController` — 10 endpoints (CRUD + results + evaluation)
+  - `ForecastPreferencesController` — 2 endpoints (GET/PUT by userId)
+  - `ManpowerController` — 12 endpoints (CRUD + analysis + dynamic allocation + precincts + shifts)
+  - `PrecinctsController` — 2 endpoints (street data lookup)
+  - `StreetController` — 2 endpoints (GET/POST)
+  - `GeocodingController` — 1 endpoint (GET geocode)
+- **DI registered** in `Program.cs` for all services ✅
+- **Swagger enabled** at `/swagger` ✅
+- **Build:** 0 errors, 3 warnings (all `_nextId` unused field warnings from prior slices)
+- **NuGet packages added:** `Microsoft.AspNetCore.Authentication.JwtBearer` (10.0.0), `Microsoft.IdentityModel.Tokens` (8.14.0)
 
-### espasyo.WebAPI inventory (reference — not touched)
+### espasyo.WebAPI inventory (reference — source of truth, not modified)
 | Controller | Route prefix | Endpoints | Auth |
 |------------|-------------|-----------|------|
 | `UserController` | `api/user` | POST `/login`, POST `/refresh` | None |
@@ -75,7 +85,7 @@ Frontend types mirror these DTOs by hand — **any DTO/endpoint change requires 
 | `StreetController` | `api/street` | GET/POST | None (Authorize commented out) |
 | `GeocodingController` | `api/geocoding` | GET `/?address=...` | None |
 
-**Total:** 9 controllers, ~35 endpoints across espasyo.WebAPI.
+**Total:** 9 controllers, 48 endpoints across espasyo.WebAPI — all mirrored in espasyo.API.
 
 ### Key findings
 1. **Auth is disabled on all business endpoints** — `[Authorize]` commented out or absent; JWT infrastructure exists but unused.
@@ -83,12 +93,34 @@ Frontend types mirror these DTOs by hand — **any DTO/endpoint change requires 
 3. **CQRS via MediatR** — Most endpoints delegate to commands/queries in Application layer.
 4. **Startup behavior** — Auto-migrates DB, seeds admin user (`admin@example.com` / `Admin@123`).
 5. **CORS** — Allows `localhost:3000`, `localhost:17001` and HTTPS variants.
-6. **espasyo.API is a blank slate** — no Application/Infrastructure references, no JWT, no DB, no middleware beyond defaults. Ready for migration or new design.
+6. **espasyo.API uses in-memory storage** — all services are `static Dictionary`-backed for discovery phase. No EF Core, no DB connections.
+
+### Migration details
+| Controller | Endpoints | DTOs | Service | Status |
+|------------|-----------|------|---------|--------|
+| UserController | 2 | 4 types | UserService + JwtTokenService | ✅ |
+| IncidentController | 13 | 6+ types | IncidentService | ✅ |
+| AnalysisRunController | 4 | 2 types | AnalysisRunService | ✅ |
+| ForecastRunController | 10 | 5+ types | ForecastRunService | ✅ |
+| ForecastPreferencesController | 2 | 2 types | ForecastPreferencesService | ✅ |
+| ManpowerController | 12 | 10 types | ManpowerService | ✅ |
+| PrecinctsController | 2 | 3 types | PrecinctsService | ✅ |
+| StreetController | 2 | 2 types | StreetService | ✅ |
+| GeocodingController | 1 | — | GeocodeService (mock) | ✅ |
+
+### Remaining work
+- **Database integration** — Replace in-memory storage with EF Core / repository pattern
+- **Auth enforcement** — Enable `[Authorize]` on all business endpoints, wire JWT middleware
+- **Frontend type sync** — Update `espasyo/nextjs-auth-app/src/types/` to match migrated DTOs
+- **Integration tests** — End-to-end verification against Swagger/OpenAPI spec
+- **Production readiness** — Connection string config, seeding, migration strategy
 
 ### Next steps (pending user direction)
-- Migrate espasyo.WebAPI endpoints into espasyo.API?
-- Rebuild espasyo.API as the new production host?
-- Any other restructuring?
+1. Wire up EF Core + SQL Server connection in espasyo.API
+2. Enable JWT auth middleware and `[Authorize]` on endpoints
+3. Replace in-memory services with repository pattern
+4. Frontend type sync for all migrated DTOs
+5. Integration testing against Swagger UI
 
 ## Constraints (enforced)
 

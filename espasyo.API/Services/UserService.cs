@@ -1,30 +1,39 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using espasyo.API.Models;
+using Microsoft.AspNetCore.Identity;
 
 namespace espasyo.API.Services;
 
-public class UserService(JwtTokenService jwtTokenService) : IUserService
+public class UserService(IJwtTokenService jwtTokenService, UserManager<IdentityUser> userManager) : IUserService
 {
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
-        // TODO: Replace with real user store lookup (e.g., SQLite/SQL Server via EF Core in espasyo.API)
-        // For now, accept any non-empty credentials for discovery phase
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
             throw new ArgumentException("Email and password are required.");
 
+        var user = await userManager.FindByEmailAsync(request.Email);
+        if (user == null)
+            throw new UnauthorizedAccessException("Invalid email or password");
+
+        var passwordValid = await userManager.CheckPasswordAsync(user, request.Password);
+        if (!passwordValid)
+            throw new UnauthorizedAccessException("Invalid email or password");
+
+        var roles = await userManager.GetRolesAsync(user);
+
         var claims = new List<Claim>
         {
-            new(ClaimTypes.Email, request.Email),
-            new(ClaimTypes.NameIdentifier, request.Email),
-            new(ClaimTypes.Name, request.Email),
-            new(ClaimTypes.Role, "User"),
+            new(ClaimTypes.Email, user.NormalizedEmail!),
+            new(ClaimTypes.NameIdentifier, user.Id),
+            new(ClaimTypes.Name, user.UserName!),
+            new(ClaimTypes.Role, string.Join(",", roles)),
         };
 
         var token = jwtTokenService.GenerateToken(claims);
         var refreshToken = Guid.NewGuid().ToString().Replace("-", string.Empty).ToUpper();
 
-        return new LoginResponse(request.Email, token, refreshToken);
+        return new LoginResponse(user.NormalizedUserName!, token, refreshToken);
     }
 
     public async Task<RefreshTokenResponse> RefreshTokenAsync(RefreshTokenRequest request, CancellationToken ct = default)
@@ -40,10 +49,21 @@ public class UserService(JwtTokenService jwtTokenService) : IUserService
         if (string.IsNullOrWhiteSpace(username))
             throw new UnauthorizedAccessException("Invalid token payload");
 
-        var claims = principal.Claims.Where(c => c.Type != JwtRegisteredClaimNames.Jti)
-            .Select(c => new Claim(c.Type, c.Value)).ToList();
+        // Re-fetch user from Identity store (mirror WebAPI's refresh flow)
+        var user = await userManager.FindByNameAsync(username);
+        if (user == null)
+            throw new UnauthorizedAccessException("User not found");
 
-        claims.Add(new Claim(ClaimTypes.NameIdentifier, username));
+        // Re-resolve roles fresh (not from old token payload)
+        var roles = await userManager.GetRolesAsync(user);
+
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.Email, user.NormalizedEmail!),
+            new(ClaimTypes.NameIdentifier, user.Id),
+            new(ClaimTypes.Name, user.UserName!),
+            new(ClaimTypes.Role, string.Join(",", roles)),
+        };
 
         var newToken = jwtTokenService.GenerateToken(claims);
         var newRefreshToken = Guid.NewGuid().ToString().Replace("-", string.Empty).ToUpper();

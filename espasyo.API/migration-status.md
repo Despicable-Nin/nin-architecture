@@ -1,4 +1,23 @@
-ye# Migration Status — espasyo.WebAPI → espasyo.API
+# Migration Status — espasyo.WebAPI → espasyo.API
+
+## Infrastructure (Identity + EF Core)
+
+| # | Component | File | Status |
+|---|-----------|------|--------|
+| I.1 | NuGet packages | `espasyo.API.csproj` | ✅ Added (`Identity.EntityFrameworkCore`, `EFCore.Sqlite`, `EFCore.Tools`) |
+| I.2 | Connection string + JWT config | `appsettings.json` | ✅ Added (`ConnectionStrings:DefaultConnection`, `JwtSettings`) |
+| I.3 | Identity DbContext | `Data/ApplicationDbContext.cs` | ✅ New — extends `IdentityDbContext<IdentityUser>`, SQLite provider |
+| I.4 | DI registration | `Program.cs` | ✅ EF Core + Identity + JWT auth middleware + admin seeding |
+| I.5 | Admin user seeding | `Program.cs` (startup) | ✅ Creates Admin role + `admin@example.com` / `Admin@123` |
+
+### Completed
+- **DbContext:** `ApplicationDbContext` extends `IdentityDbContext<IdentityUser>` with SQLite, mirrors Identity table key configuration from Infrastructure layer
+- **Identity DI:** `services.AddIdentity<IdentityUser, IdentityRole>().AddEntityFrameworkStores<ApplicationDbContext>()`
+- **JWT auth:** `AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer()` with config-driven issuer/audience/secret
+- **Admin seeding:** Startup creates Admin role + admin user (same pattern as espasyo.WebAPI)
+- **Self-contained:** No reference to espasyo.WebAPI or espasyo.Infrastructure
+
+---
 
 ## 1. UserController (api/user)
 | # | Method | Route | Status |
@@ -9,10 +28,15 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 ### Completed
 - DTOs: `LoginRequest`, `LoginResponse`, `RefreshTokenRequest`, `RefreshTokenResponse` ✅
 - Interface: `IUserService` ✅
-- Implementation: `JwtTokenService`, `UserService` ✅
+- Implementation: `JwtTokenService`, `UserService` (real ASP.NET Identity — `UserManager<IdentityUser>`) ✅
 - Controller: `UserController` (thin, delegates to `IUserService`) ✅
-- Test project + `UserServiceTests` (2 tests, passing) ✅
+- Test project + `UserServiceTests` (6 tests, passing) ✅
+- Test project + `JwtTokenServiceTests` (3 tests, passing) ✅
 - DI registered in `Program.cs` ✅
+- **Auth flow:** `FindByEmailAsync` → `CheckPasswordAsync` → `GetRolesAsync` → build claims from Identity user (`NormalizedEmail`, `Id`, `UserName`, joined roles) → JWT + refresh token ✅
+- **Refresh flow:** Validate token → re-fetch user via `FindByNameAsync` → re-resolve roles fresh → new JWT + refresh token ✅
+
+---
 
 ## 2. IncidentController (api/incident)
 | # | Method | Route | Status |
@@ -37,6 +61,8 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 - Controller: `IncidentController` (13 endpoints) ✅
 - DI registered in `Program.cs` ✅
 
+---
+
 ## 3. AnalysisRunController (api/analysis-runs)
 | # | Method | Route | Status |
 |---|--------|-------|--------|
@@ -50,6 +76,8 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 - Service: `AnalysisRunService` (in-memory CRUD) ✅
 - Controller: `AnalysisRunController` (4 endpoints) ✅
 - DI registered in `Program.cs` ✅
+
+---
 
 ## 4. ForecastRunController (api/forecastrun)
 | # | Method | Route | Status |
@@ -71,6 +99,8 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 - Controller: `ForecastRunController` (10 endpoints) ✅
 - DI registered in `Program.cs` ✅
 
+---
+
 ## 5. ForecastPreferencesController (api/forecast/preferences)
 | # | Method | Route | Status |
 |---|--------|-------|--------|
@@ -82,6 +112,8 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 - Service: `ForecastPreferencesService` (in-memory CRUD) ✅
 - Controller: `ForecastPreferencesController` (2 endpoints) ✅
 - DI registered in `Program.cs` ✅
+
+---
 
 ## 6. ManpowerController (api/manpower)
 | # | Method | Route | Status |
@@ -105,6 +137,8 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 - Controller: `ManpowerController` (12 endpoints) ✅
 - DI registered in `Program.cs` ✅
 
+---
+
 ## 7. PrecinctsController (api/precincts)
 | # | Method | Route | Status |
 |---|--------|-------|--------|
@@ -117,6 +151,8 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 - Controller: `PrecinctsController` (2 endpoints) ✅
 - DI registered in `Program.cs` ✅
 
+---
+
 ## 8. StreetController (api/street)
 | # | Method | Route | Status |
 |---|--------|-------|--------|
@@ -128,6 +164,8 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 - Service: `StreetService` (in-memory CRUD) ✅
 - Controller: `StreetController` (2 endpoints) ✅
 - DI registered in `Program.cs` ✅
+
+---
 
 ## 9. GeocodingController (api/geocoding)
 | # | Method | Route | Status |
@@ -159,6 +197,65 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 
 ---
 
+## Standard Pattern — Template for Each Controller/Service Pair
+
+Use this pattern when adding or updating any controller in `espasyo.API`. Every endpoint should follow the same structure:
+
+### File Layout (per controller)
+
+```
+espasyo.API/
+├── Controllers/
+│   └── <Name>Controller.cs          ← Thin HTTP layer only
+├── Services/
+│   ├── I<Name>Service.cs            ← Interface (contract)
+│   └── <Name>Service.cs             ← Implementation (business logic)
+├── Models/
+│   └── <Name>Dto.cs                 ← DTOs, commands, responses
+└── Tests/
+    └── <Name>ServiceTests.cs        ← Unit tests (TDD)
+```
+
+### Controller Rules
+1. **Thin layer only** — HTTP plumbing, model binding, `IActionResult` mapping
+2. **No business logic** — delegate to service interface (`I<Name>Service`)
+3. **Constructor injection** — accept `I<Name>Service` via primary constructor
+4. **Return typed results** — `Ok(response)`, `BadRequest(message)`, `NotFound()`, etc.
+
+### Service Rules
+1. **Interface-first** — define `I<Name>Service` with all public methods
+2. **Dependency injection** — accept dependencies via primary constructor (e.g., `UserManager<IdentityUser>`, `ApplicationDbContext`)
+3. **Return domain types or DTOs** — never leak EF entities to controllers
+4. **Handle errors explicitly** — throw typed exceptions (`UnauthorizedAccessException`, `ArgumentException`), let controller map to HTTP status
+
+### Test Rules (TDD)
+1. **Write tests before implementation** — red → green → refactor
+2. **Mock external dependencies** — `UserManager<IdentityUser>`, `ApplicationDbContext`, etc.
+3. **Test happy path + error paths** — valid input, invalid input, not found, unauthorized
+4. **One test per scenario** — descriptive names: `LoginAsync_WithValidCredentials_ReturnsLoginResponse`
+
+### DI Registration (Program.cs)
+```csharp
+builder.Services.AddScoped<I<Name>Service, <Name>Service>();
+```
+
+### Auth Pattern (for identity-aware endpoints)
+```csharp
+// In service:
+var user = await _userManager.FindByEmailAsync(request.Email);
+if (user == null) throw new UnauthorizedAccessException("Invalid email or password");
+var roles = await _userManager.GetRolesAsync(user);
+var claims = new List<Claim>
+{
+    new(ClaimTypes.Email, user.NormalizedEmail),
+    new(ClaimTypes.NameIdentifier, user.Id),
+    new(ClaimTypes.Name, user.UserName),
+    new(ClaimTypes.Role, string.Join(",", roles)),
+};
+```
+
+---
+
 ## Code Coverage Report
 
 **Scope:** All 9 controllers (48 endpoints), 10 service classes, and supporting infrastructure in `espasyo.API` vs. test coverage in `espasyo.API.Tests`.
@@ -184,8 +281,8 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 
 | # | Route | Method | Controller Action | Service Method | Test Coverage |
 |---|-------|--------|-------------------|---------------|-------------|
-| 1.1 | `POST /api/user` | Login | ✅ Present | `UserService.LoginAsync` | ❌ No test |
-| 1.2 | `POST /api/user/refresh` | RefreshToken | ✅ Present | `UserService.RefreshTokenAsync` | ❌ No test |
+| 1.1 | `POST /api/user` | Login | ✅ Present | `UserService.LoginAsync` | ✅ 6 tests |
+| 1.2 | `POST /api/user/refresh` | RefreshToken | ✅ Present | `UserService.RefreshTokenAsync` | ✅ 6 tests |
 
 #### 2. IncidentController (13 endpoints)
 
@@ -278,8 +375,8 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 | # | Type | Name | Public Methods | Test Coverage |
 |---|------|------|---------------|-------------|
 | 1 | Interface | `IUserService` | 2 (`LoginAsync`, `RefreshTokenAsync`) | ✅ Mocked in tests |
-| 2 | Class | `UserService` | 2 | ✅ 2 tests (mock-based) |
-| 3 | Class | `JwtTokenService` | 2 (`GenerateToken`, `ValidateToken`) | ❌ No test |
+| 2 | Class | `UserService` | 2 | ✅ 9 tests (mock-based) |
+| 3 | Class | `JwtTokenService` | 2 (`GenerateToken`, `ValidateToken`) | ✅ 3 tests |
 | 4 | Class | `IncidentService` | 10 | ❌ No test |
 | 5 | Class | `AnalysisRunService` | 4 | ❌ No test |
 | 6 | Class | `ForecastRunService` | 8 | ❌ No test |
@@ -312,14 +409,15 @@ ye# Migration Status — espasyo.WebAPI → espasyo.API
 | **Service classes** | 9 | 1 (UserService) | 8 | **11.1%** |
 | **Service methods** | ~53 | 2 | ~51 | **~3.8%** |
 | **DTOs / types** | ~40+ | 4 | ~36+ | **~10%** |
-| **Test files** | — | 1 (`UserServiceTests.cs`) | — | — |
-| **Test methods** | — | 2 | — | — |
+| **Test files** | — | 2 (`UserServiceTests.cs`, `JwtTokenServiceTests.cs`) | — | — |
+| **Test methods** | — | 9 | — | — |
 
 ### F. Key Observations (factual, no suggestions)
 
-1. **`migration-status.md` claims "Test project + UserServiceTests (2 tests, passing)"** — this is accurate. Only `espasyo.API.Tests.Services.UserServiceTests` exists with exactly 2 tests.
+1. **`migration-status.md` claims "Test project + UserServiceTests (2 tests, passing)"** — updated: now 9 tests across 2 test files (`UserServiceTests.cs` + `JwtTokenServiceTests.cs`), all passing.
 2. **All 48 endpoints are implemented in code** and match the migration-status.md inventory exactly.
 3. **Zero endpoint-level or service-level tests exist** for controllers 2–9 (Incident through Geocoding).
-4. **`JwtTokenService` has no tests** despite being a dependency of `UserService`.
+4. **`JwtTokenService` now has 3 tests** covering token generation, validation, and expired-token handling ✅
 5. **`GeocodeService` is a mock** returning deterministic dummy coordinates — it has no test coverage.
-6. **The only test file** (`UserServiceTests.cs`) uses mocked `IUserService` — it does not exercise the real `UserService` or `JwtTokenService` implementations.
+6. **The `UserService` now uses real ASP.NET Identity** (`UserManager<IdentityUser>`) instead of accepting any credentials — auth flow mirrors espasyo.WebAPI exactly.
+7. **Infrastructure layer added:** `ApplicationDbContext` (Identity + SQLite), NuGet packages, JWT config, admin seeding — all self-contained in espasyo.API with no reference to espasyo.WebAPI or espasyo.Infrastructure.

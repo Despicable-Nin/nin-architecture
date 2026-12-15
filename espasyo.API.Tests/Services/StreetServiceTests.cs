@@ -1,6 +1,6 @@
-using System;
-using System.Linq;
-using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using espasyo.API.Data;
+using espasyo.API.Models;
 using espasyo.API.Services;
 using Xunit;
 
@@ -8,71 +8,90 @@ namespace espasyo.API.Tests.Services;
 
 public class StreetServiceTests
 {
-    private readonly StreetService _service = new();
-    private readonly CreateStreetCommand _command = new("Main Street", "ALB");
-
-    [Fact]
-    public async Task CreateAsync_ReturnsStreetWithAssignedId()
+    private ApplicationDbContext CreateContext()
     {
-        // Act
-        var dto = await _service.CreateAsync(_command);
-
-        // Assert - id is a real, non-empty guid
-        Assert.NotEqual(Guid.Empty, dto.Id);
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(databaseName: $"TestDb_{Guid.NewGuid():N}")
+            .Options;
+        return new ApplicationDbContext(options);
     }
 
     [Fact]
-    public async Task CreateAsync_StoresTheCommandName()
+    public async Task GetAllAsync_ReturnsEmptyResponseWhenNoStreets()
     {
+        // Arrange
+        var context = CreateContext();
+        var service = new StreetService(context);
+
         // Act
-        var dto = await _service.CreateAsync(_command);
+        var result = await service.GetAllAsync();
 
         // Assert
-        Assert.Equal("Main Street", dto.Name);
+        Assert.NotNull(result);
+        Assert.Empty(result.Streets);
     }
 
     [Fact]
-    public async Task CreateAsync_StoresTheCommandPrecinctCode()
+    public async Task CreateAsync_ValidCommand_PersistsToDatabase()
     {
+        // Arrange
+        var context = CreateContext();
+        var service = new StreetService(context);
+        var command = new CreateStreetCommand { Name = "Main Street", PrecinctId = "a1b2c3d4-e5f6-7890-abcd-ef1234567890" };
+
         // Act
-        var dto = await _service.CreateAsync(_command);
+        var result = await service.CreateAsync(command);
 
         // Assert
-        Assert.Equal("ALB", dto.PrecinctCode);
+        Assert.NotNull(result);
+        Assert.NotEqual(Guid.Empty, Guid.Parse(result.PrecinctId));
+
+        // Verify it's in the database
+        var all = await service.GetAllAsync();
+        Assert.Single(all.Streets);
     }
 
     [Fact]
-    public async Task CreateAsync_SetsCreatedAtToUtcNow()
+    public async Task CreateAsync_EmptyName_ThrowsArgumentException()
     {
-        // Act
-        var before = DateTime.UtcNow;
-        var dto = await _service.CreateAsync(_command);
-        var after = DateTime.UtcNow;
+        // Arrange
+        var context = CreateContext();
+        var service = new StreetService(context);
+        var command = new CreateStreetCommand { Name = "", PrecinctId = "ALB" };
 
-        // Assert - creation timestamp is roughly now, not a default zero date
-        Assert.True(dto.CreatedAt >= before.AddSeconds(-5) && dto.CreatedAt <= after.AddSeconds(5),
-            $"CreatedAt was {dto.CreatedAt}");
+        // Act & Assert
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync(command));
     }
 
     [Fact]
-    public async Task CreateAsync_MakesStreetQueryableViaGetAllAsync()
+    public async Task CreateAsync_InvalidPrecinctId_ThrowsArgumentException()
     {
-        // Act
-        var created = await _service.CreateAsync(_command);
-        var all = await _service.GetAllAsync();
+        // Arrange
+        var context = CreateContext();
+        var service = new StreetService(context);
+        var command = new CreateStreetCommand { Name = "Main St", PrecinctId = "not-a-guid" };
 
-        // Assert - the created street is present in the collection
-        Assert.Contains(all, s => s.Id == created.Id);
+        // Act & Assert
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync(command));
     }
 
     [Fact]
-    public async Task CreateAsync_GeneratesUniqueIds()
+    public async Task GetAllAsync_ReturnsMappedResultWithCorrectFields()
     {
+        // Arrange
+        var context = CreateContext();
+        var service = new StreetService(context);
+        var command = new CreateStreetCommand { Name = "Oak Avenue", PrecinctId = "b2c3d4e5-f6a7-8901-bcde-f12345678901" };
+
+        await service.CreateAsync(command);
+
         // Act
-        var first = await _service.CreateAsync(new CreateStreetCommand("A", "ALB"));
-        var second = await _service.CreateAsync(new CreateStreetCommand("B", "AAL"));
+        var result = await service.GetAllAsync();
 
         // Assert
-        Assert.NotEqual(first.Id, second.Id);
+        var street = Assert.Single(result.Streets);
+        Assert.Equal("Oak Avenue", street.Street);
+        Assert.Equal("b2c3d4e5-f6a7-8901-bcde-f12345678901", street.PrecinctId);
+        Assert.Equal("Unknown", street.PrecinctName);
     }
 }

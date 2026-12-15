@@ -2,6 +2,6 @@ namespace espasyo.API.Services;
 
 public interface IStreetService
 {
-    Task<StreetDto[]> GetAllAsync();
-    Task<StreetDto> CreateAsync(CreateStreetCommand command);
+    Task<Models.GetStreetsResponse> GetAllAsync();
+    Task<Models.StreetResult> CreateAsync(Models.CreateStreetCommand command);
 }

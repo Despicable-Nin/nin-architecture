@@ -162,6 +162,75 @@ Frontend types mirror these DTOs by hand — **any DTO/endpoint change requires 
 6. **Stale README path:** `README.md` references an old `D:\hobby\nin-architecture`; canonical workspace is `D:\loa\sir_regie`. Don't propagate the old path.
 7. **Spec first.** Review existing code and generate its counterpart spec before modifying it; carry out new specs once reviewed. See root `AGENTS.md` §"Agent operating rules".
 
+## espasyo.API — Coding Standards
+
+Apply these standards to every file created or modified in `espasyo.API/`. They are the pattern established by the UserController migration and StreetController alignment.
+
+### File Layout (per controller)
+
+```
+espasyo.API/
+├── Controllers/
+│   └── <Name>Controller.cs          ← Thin HTTP layer only
+├── Services/
+│   ├── I<Name>Service.cs            ← Interface (contract)
+│   └── <Name>Service.cs             ← Implementation (business logic + data access)
+├── Models/
+│   └── <Name>Dto.cs                 ← DTOs, commands, responses — never inline in service
+├── Entities/
+│   └── <Entity>.cs                  ← Local EF Core entities — no espasyo.Domain references
+└── Data/
+    └── ApplicationDbContext.cs      ← DbContext + DbSet + OnModelCreating config
+```
+
+### Entity Rule — No Domain References
+
+- **Never reference `espasyo.Domain` from `espasyo.API`.** Create local entities in `espasyo.API/Entities/`.
+- Local entities are simple EF Core classes: public setters for EF, private constructor or factory method.
+- Do not copy domain event logic (`BaseEntity`, `BaseEvent`) — espasyo.API is a standalone API project, not part of the Clean Architecture solution.
+
+### DTO Rule — Extract to Models/
+
+- **Never inline DTOs in service files.** Every controller gets its own `Models/<Name>Dto.cs`.
+- DTO names match source contracts exactly (field names, types, response shapes).
+- Use `record` types with `init` properties for immutable DTOs.
+
+### Service Rule — Interface-First + DbContext
+
+- Define `I<Name>Service` interface before implementation.
+- Inject `ApplicationDbContext` via constructor (not static, not in-memory Dictionary).
+- Use `context.<DbSet>` (not `context.Set<T>()`) when the DbSet is declared on ApplicationDbContext.
+- Throw typed exceptions (`ArgumentException`, `UnauthorizedAccessException`) — never generic `Exception`.
+
+### Controller Rule — Thin + Typed Results
+
+- Primary constructor injection: `public class <Name>Controller(I<Name>Service service) : ControllerBase`.
+- Add `[ProducesResponseType(typeof(T), 200)]` and `[ProducesResponseType(typeof(BadRequestResult), 400)]` on every endpoint.
+- Check `ModelState.IsValid` at the start of POST/PUT actions.
+- Map exceptions to HTTP status codes: `ArgumentException` → `BadRequest`, `UnauthorizedAccessException` → `Unauthorized`.
+
+### DI Registration (Program.cs)
+
+```csharp
+builder.Services.AddScoped<I<Name>Service, <Name>Service>();
+```
+
+### DbContext Rule — DbSet + Configuration
+
+- Every entity used by a service needs a `DbSet<T>` property on ApplicationDbContext.
+- Configure the entity in `OnModelCreating`: table name, keys, FK relationships, indexes.
+- Match configuration to espasyo.WebAPI's `ApplicationDbContext` and EF migrations (table names, column names, constraints).
+
+### Auth Rule — Match Source
+
+- If source controller has `[Authorize]` commented out → leave it off in espasyo.API.
+- If source has `[AllowAnonymous]` on specific endpoints → add it to espasyo.API.
+- Do not enable auth unless explicitly requested.
+
+### Migration Status Tracking
+
+Update `espasyo.API/migration-status.md` when any controller's persistence layer changes from in-memory to EF Core. Mark the relevant row as **yes** under the "Database integration" section.
+
 ## Initial reads (before any code change)
 
 1. `README.md` (run/test/migration commands, connection string, Aspire notes)

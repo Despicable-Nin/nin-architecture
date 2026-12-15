@@ -146,10 +146,14 @@
 | 7.2 | GetPrecinctStreets | GET /{code}/streets | **yes** |
 
 ### Completed
-- DTOs: `PrecinctStreetsResponse`, `AllPrecinctStreetsSummary` ✅
-- Service: `PrecinctsService` (in-memory precinct-street data) ✅
+- DTOs: `PrecinctStreetsResponse`, `PrecinctStreetsSummary` ✅
+- Entity: `Precinct` in `Entities/Precinct.cs` (string code as PK, display name) ✅
+- Service: `PrecinctsService` (EF Core — `ApplicationDbContext`, JSON file seeding) ✅
 - Controller: `PrecinctsController` (2 endpoints) ✅
 - DI registered in `Program.cs` ✅
+- **Persistence:** Replaced in-memory Dictionary with EF Core SQLite + JSON file seeding ✅
+- **Street FK:** Updated `Street.PrecinctId` (Guid) → `Street.PrecinctCode` (string) to match source data codes ✅
+- **DbContext:** Added `DbSet<Precinct>` + entity configuration + Street→Precinct relationship ✅
 
 ---
 
@@ -160,10 +164,14 @@
 | 8.2 | Post | POST / | **yes** |
 
 ### Completed
-- DTOs: `StreetDto`, `CreateStreetCommand` ✅
-- Service: `StreetService` (in-memory CRUD) ✅
-- Controller: `StreetController` (2 endpoints) ✅
+- DTOs: `StreetResult`, `GetStreetsResponse`, `CreateStreetCommand` in `Models/StreetDto.cs` ✅
+- Interface: `IStreetService` ✅
+- Implementation: `StreetService` (EF Core — `ApplicationDbContext`) ✅
+- Entity: `Street` in `Entities/Street.cs` (local, no espasyo.Domain reference) ✅
+- DbContext: `DbSet<Street>` + entity configuration in `OnModelCreating` ✅
+- Controller: `StreetController` (ActionResult typed, `[ProducesResponseType]`, ModelState validation) ✅
 - DI registered in `Program.cs` ✅
+- **Persistence:** Replaced in-memory Dictionary with EF Core SQLite ✅
 
 ---
 

@@ -5,9 +5,10 @@ namespace espasyo.API.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public class PrecinctsController(PrecinctsService precinctsService) : ControllerBase
+public class PrecinctsController(IPrecinctsService precinctsService) : ControllerBase
 {
     [HttpGet("streets")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAllPrecinctStreets()
     {
         try
@@ -22,6 +23,8 @@ public class PrecinctsController(PrecinctsService precinctsService) : Controller
     }
 
     [HttpGet("{code}/streets")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetPrecinctStreets(string code)
     {
         try

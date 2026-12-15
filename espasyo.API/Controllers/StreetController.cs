@@ -6,10 +6,12 @@ namespace espasyo.API.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public class StreetController(StreetService streetService) : ControllerBase
+public class StreetController(IStreetService streetService) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> Get()
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesErrorResponseType(typeof(BadRequestResult))]
+    public async Task<ActionResult<GetStreetsResponse>> Get()
     {
         try
         {
@@ -23,12 +25,21 @@ public class StreetController(StreetService streetService) : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> Post([FromBody] CreateStreetCommand command)
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesErrorResponseType(typeof(BadRequestResult))]
+    public async Task<ActionResult<StreetResult>> Post([FromBody] CreateStreetCommand command)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         try
         {
             var result = await streetService.CreateAsync(command);
             return Created("/api/street", result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
         }
         catch (Exception ex)
         {

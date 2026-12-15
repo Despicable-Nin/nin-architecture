@@ -1,4 +1,5 @@
 using espasyo.API.Data;
+using espasyo.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -50,15 +51,15 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddAuthorization();
 
 // Register application services
-builder.Services.AddScoped<espasyo.API.Services.JwtTokenService>();
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<espasyo.API.Services.IUserService, espasyo.API.Services.UserService>();
-builder.Services.AddScoped<espasyo.API.Services.IncidentService>();
-builder.Services.AddScoped<espasyo.API.Services.AnalysisRunService>();
-builder.Services.AddScoped<espasyo.API.Services.ForecastRunService>();
-builder.Services.AddScoped<espasyo.API.Services.ForecastPreferencesService>();
-builder.Services.AddScoped<espasyo.API.Services.ManpowerService>();
-builder.Services.AddScoped<espasyo.API.Services.PrecinctsService>();
-builder.Services.AddScoped<espasyo.API.Services.StreetService>();
+builder.Services.AddScoped<IIncidentService, IncidentService>();
+builder.Services.AddScoped<IAnalysisRunService, AnalysisRunService>();
+builder.Services.AddScoped<IForecastRunService, ForecastRunService>();
+builder.Services.AddScoped<IForecastPreferencesService, ForecastPreferencesService>();
+builder.Services.AddScoped<IManpowerService, ManpowerService>();
+builder.Services.AddScoped<IPrecinctsService, PrecinctsService>();
+builder.Services.AddScoped<IStreetService, StreetService>();
 builder.Services.AddScoped<espasyo.API.Services.IGeocodeService, espasyo.API.Services.GeocodeService>();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi

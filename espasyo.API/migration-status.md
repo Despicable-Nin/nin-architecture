@@ -57,9 +57,13 @@
 
 ### Completed
 - DTOs: `IncidentDto`, `CreateIncidentCommand`, `ClusterGroup`, `StatisticalForecastRequest`, etc. ✅
-- Service: `IncidentService` (in-memory, self-contained) ✅
-- Controller: `IncidentController` (13 endpoints) ✅
+- Entity: `Incident` in `Entities/Incident.cs` (local EF Core entity) ✅
+- Service: `IncidentService` (EF Core — `ApplicationDbContext`) ✅
+- Controller: `IncidentController` (13 endpoints, `[ProducesResponseType]`, interface injection) ✅
 - DI registered in `Program.cs` ✅
+- **Persistence:** Replaced in-memory `static List<IncidentDto>` with EF Core SQLite ✅
+- **DbContext:** Added `DbSet<Incident>` + entity configuration (`Incident` table, PK `Id`, FK `PrecinctId`, index `IX_Incident_TimeStamp`) ✅
+- **ML endpoints:** 6 placeholder methods preserved (GenerateClusters, GenerateGroupedClusters, GenerateStatisticalForecast, ValidateForecastModel, AssessDataQuality, PredictHotspots, DetectAnomalies) — no ML infrastructure in espasyo.API
 
 ---
 
@@ -73,9 +77,12 @@
 
 ### Completed
 - DTOs: `AnalysisRunDto`, `CreateAnalysisRunRequest` ✅
-- Service: `AnalysisRunService` (in-memory CRUD) ✅
-- Controller: `AnalysisRunController` (4 endpoints) ✅
+- Entity: `AnalysisRun` in `Entities/AnalysisRun.cs` (local EF Core entity) ✅
+- Service: `AnalysisRunService` (EF Core — `ApplicationDbContext`) ✅
+- Controller: `AnalysisRunController` (4 endpoints, `[ProducesResponseType]`, interface injection) ✅
 - DI registered in `Program.cs` ✅
+- **Persistence:** Replaced in-memory `static List<AnalysisRunDto>` with EF Core SQLite ✅
+- **DbContext:** Added `DbSet<AnalysisRun>` + entity configuration (`AnalysisRun` table, PK `Id`, index `IX_AnalysisRun_CreatedAt`, `CreatedById` max 450) ✅
 
 ---
 
@@ -109,9 +116,12 @@
 
 ### Completed
 - DTOs: `ForecastPreferencesDto`, `UpdatePreferencesRequest` ✅
-- Service: `ForecastPreferencesService` (in-memory CRUD) ✅
-- Controller: `ForecastPreferencesController` (2 endpoints) ✅
+- Entity: `UserForecastPreference` in `Entities/UserForecastPreference.cs` (local EF Core entity) ✅
+- Service: `ForecastPreferencesService` (EF Core — `ApplicationDbContext`) ✅
+- Controller: `ForecastPreferencesController` (2 endpoints, `[ProducesResponseType]`, interface injection) ✅
 - DI registered in `Program.cs` ✅
+- **Persistence:** Replaced in-memory `static Dictionary<string, ForecastPreferencesDto>` with EF Core SQLite ✅
+- **DbContext:** Added `DbSet<UserForecastPreference>` + entity configuration (`UserForecastPreference` table, PK `Id`, unique index on `UserId`) ✅
 
 ---
 

@@ -1,49 +1,76 @@
+using espasyo.API.Data;
 using espasyo.API.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace espasyo.API.Services;
 
-public class IncidentService : IIncidentService
+public class IncidentService(ApplicationDbContext context) : IIncidentService
 {
-    private static readonly List<IncidentDto> _incidents = new();
-    private static int _nextId = 1;
-
-    public Task<Guid> CreateAsync(CreateIncidentCommand command)
+    public async Task<Guid> CreateAsync(CreateIncidentCommand command)
     {
-        var id = Guid.NewGuid();
-        _incidents.Add(new IncidentDto(
-            id, command.Title, command.Description, command.CrimeType,
-            command.Severity, DateTime.UtcNow, command.Latitude, command.Longitude));
-        return Task.FromResult(id);
+        var entity = new Entities.Incident(
+            caseId: null,
+            address: command.Title,
+            severity: command.Severity,
+            crimeType: command.CrimeType,
+            motive: string.Empty,
+            weather: string.Empty,
+            additionalInformation: command.Description,
+            DateTimeOffset.UtcNow);
+
+        context.Incidents.Add(entity);
+        await context.SaveChangesAsync();
+
+        return entity.Id;
     }
 
-    public Task<BulkCreateResult> BulkCreateAsync(BulkCreateIncidentsCommand command)
+    public async Task<BulkCreateResult> BulkCreateAsync(BulkCreateIncidentsCommand command)
     {
-        foreach (var cmd in command.Incidents!)
+        var entities = command.Incidents!.Select(cmd =>
+            new Entities.Incident(
+                caseId: null,
+                address: cmd.Title,
+                severity: cmd.Severity,
+                crimeType: cmd.CrimeType,
+                motive: string.Empty,
+                weather: string.Empty,
+                additionalInformation: cmd.Description,
+                DateTimeOffset.UtcNow)).ToList();
+
+        context.Incidents.AddRange(entities);
+        await context.SaveChangesAsync();
+
+        return new BulkCreateResult(entities.Count);
+    }
+
+    public async Task<PaginatedResult<IncidentDto>> GetPaginatedAsync(string search, int pageNumber, int pageSize)
+    {
+        var query = context.Incidents.AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(search))
         {
-            _incidents.Add(new IncidentDto(
-                Guid.NewGuid(), cmd.Title, cmd.Description, cmd.CrimeType,
-                cmd.Severity, DateTime.UtcNow, cmd.Latitude, cmd.Longitude));
+            query = query.Where(i =>
+                i.Address != null && i.Address.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                i.AdditionalInformation != null && i.AdditionalInformation.Contains(search, StringComparison.OrdinalIgnoreCase));
         }
-        return Task.FromResult(new BulkCreateResult(command.Incidents.Count()));
+
+        var total = await query.LongCountAsync();
+        var items = await query
+            .OrderByDescending(i => i.TimeStamp)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        var dtos = items.Select(MapToDto).ToList();
+        return new PaginatedResult<IncidentDto>(dtos, pageNumber, pageSize, (int)total);
     }
 
-    public Task<PaginatedResult<IncidentDto>> GetPaginatedAsync(string search, int pageNumber, int pageSize)
+    public async Task<IncidentDto?> GetByIdAsync(Guid id)
     {
-        var items = string.IsNullOrWhiteSpace(search)
-            ? _incidents.AsEnumerable()
-            : _incidents.Where(i => i.Title?.Contains(search, StringComparison.OrdinalIgnoreCase) == true
-                || i.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) == true);
+        var entity = await context.Incidents
+            .FirstOrDefaultAsync(i => i.Id == id);
 
-        var total = items.Count();
-        var pageItems = items.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
-
-        return Task.FromResult(new PaginatedResult<IncidentDto>(pageItems, pageNumber, pageSize, total));
-    }
-
-    public Task<IncidentDto?> GetByIdAsync(Guid id)
-    {
-        var incident = _incidents.FirstOrDefault(i => i.Id == id);
-        return Task.FromResult(incident);
+        return entity != null ? MapToDto(entity) : null;
     }
 
     public Task<object> GetEnumsAsync(string? name)
@@ -66,10 +93,9 @@ public class IncidentService : IIncidentService
         return Task.FromResult<object>(new { groupedClusters = new object[0], message = "Grouped clusters generated (placeholder)" });
     }
 
-    public Task ClearAsync()
+    public async Task ClearAsync()
     {
-        _incidents.Clear();
-        return Task.CompletedTask;
+        context.Incidents.RemoveRange(context.Incidents);
     }
 
     public Task<object> GenerateStatisticalForecastAsync(StatisticalForecastRequest request)
@@ -96,4 +122,16 @@ public class IncidentService : IIncidentService
     {
         return Task.FromResult<object>(new { anomalies = new object[0], message = "Anomalies detected (placeholder)" });
     }
+
+    private static IncidentDto MapToDto(Entities.Incident entity) =>
+        new(
+            entity.Id,
+            entity.Address,
+            entity.AdditionalInformation,
+            entity.CrimeType,
+            entity.Severity,
+            entity.TimeStamp.DateTime,
+            null, // Latitude — not stored in local entity
+            null  // Longitude — not stored in local entity
+        );
 }

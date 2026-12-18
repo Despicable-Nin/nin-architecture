@@ -1,43 +1,61 @@
+using espasyo.API.Data;
 using espasyo.API.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace espasyo.API.Services;
 
-public class ForecastPreferencesService : IForecastPreferencesService
+public class ForecastPreferencesService(ApplicationDbContext context) : IForecastPreferencesService
 {
-    private static readonly Dictionary<string, ForecastPreferencesDto> _preferences = new();
-
-    public Task<ForecastPreferencesDto> GetAsync(string userId)
+    public async Task<ForecastPreferencesDto> GetAsync(string userId)
     {
-        if (!_preferences.TryGetValue(userId, out var prefs))
-        {
-            prefs = new ForecastPreferencesDto(userId);
-            _preferences[userId] = prefs;
-        }
-        return Task.FromResult(prefs);
-    }
+        var entity = await context.UserForecastPreferences
+            .FirstOrDefaultAsync(p => p.UserId == userId);
 
-    public Task<ForecastPreferencesDto> UpdateAsync(string userId, UpdatePreferencesRequest request)
-    {
-        if (!_preferences.TryGetValue(userId, out var prefs))
+        if (entity == null)
         {
-            prefs = new ForecastPreferencesDto(userId);
-            _preferences[userId] = prefs;
+            entity = new Entities.UserForecastPreference(userId);
+            return MapToDto(entity);
         }
 
-        prefs = prefs with
-        {
-            DefaultHorizon = request.DefaultHorizon,
-            DefaultConfidenceLevel = request.DefaultConfidenceLevel,
-            DefaultModelType = request.DefaultModelType,
-            ShowEnsembleView = request.ShowEnsembleView,
-            ShowHotspotTimeline = request.ShowHotspotTimeline,
-            EnabledTimeAnimation = request.EnabledTimeAnimation,
-            PreferredTopN = request.PreferredTopN,
-            PreferredPrecincts = request.PreferredPrecincts,
-            PreferredCrimeTypes = request.PreferredCrimeTypes
-        };
-
-        _preferences[userId] = prefs;
-        return Task.FromResult(prefs);
+        return MapToDto(entity);
     }
+
+    public async Task<ForecastPreferencesDto> UpdateAsync(string userId, UpdatePreferencesRequest request)
+    {
+        var entity = await context.UserForecastPreferences
+            .FirstOrDefaultAsync(p => p.UserId == userId);
+
+        if (entity == null)
+        {
+            entity = new Entities.UserForecastPreference(userId);
+            context.UserForecastPreferences.Add(entity);
+        }
+
+        entity.DefaultHorizon = request.DefaultHorizon;
+        entity.DefaultConfidenceLevel = request.DefaultConfidenceLevel;
+        entity.DefaultModelType = request.DefaultModelType;
+        entity.ShowEnsembleView = request.ShowEnsembleView;
+        entity.ShowHotspotTimeline = request.ShowHotspotTimeline;
+        entity.EnabledTimeAnimation = request.EnabledTimeAnimation;
+        entity.PreferredTopN = request.PreferredTopN;
+        entity.PreferredPrecincts = request.PreferredPrecincts;
+        entity.PreferredCrimeTypes = request.PreferredCrimeTypes;
+
+        await context.SaveChangesAsync();
+
+        return MapToDto(entity);
+    }
+
+    private static ForecastPreferencesDto MapToDto(Entities.UserForecastPreference entity) =>
+        new(
+            entity.UserId,
+            entity.DefaultHorizon,
+            entity.DefaultConfidenceLevel,
+            entity.DefaultModelType,
+            entity.ShowEnsembleView,
+            entity.ShowHotspotTimeline,
+            entity.EnabledTimeAnimation,
+            entity.PreferredTopN,
+            entity.PreferredPrecincts,
+            entity.PreferredCrimeTypes);
 }

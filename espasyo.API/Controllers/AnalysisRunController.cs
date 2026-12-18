@@ -6,11 +6,16 @@ namespace espasyo.API.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public class AnalysisRunController(AnalysisRunService analysisRunService) : ControllerBase
+public class AnalysisRunController(IAnalysisRunService analysisRunService) : ControllerBase
 {
     [HttpPost]
+    [ProducesResponseType(typeof(AnalysisRunDto), 201)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> Create([FromBody] CreateAnalysisRunRequest request)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         try
         {
             var userId = User.Identity?.IsAuthenticated == true
@@ -20,13 +25,14 @@ public class AnalysisRunController(AnalysisRunService analysisRunService) : Cont
             var run = await analysisRunService.CreateAsync(request, userId);
             return CreatedAtAction(nameof(GetById), new { id = run.Id }, run);
         }
-        catch (Exception ex)
+        catch (ArgumentException ex)
         {
             return BadRequest(new { Error = ex.Message });
         }
     }
 
     [HttpGet]
+    [ProducesResponseType(typeof((int Total, IEnumerable<AnalysisRunDto> Items)), 200)]
     public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
         try
@@ -41,6 +47,8 @@ public class AnalysisRunController(AnalysisRunService analysisRunService) : Cont
     }
 
     [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(AnalysisRunDto), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> GetById(Guid id)
     {
         try
@@ -56,6 +64,8 @@ public class AnalysisRunController(AnalysisRunService analysisRunService) : Cont
     }
 
     [HttpDelete("{id:guid}")]
+    [ProducesResponseType(typeof(void), 204)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> Delete(Guid id)
     {
         try

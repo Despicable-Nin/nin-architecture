@@ -6,23 +6,34 @@ namespace espasyo.API.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public class IncidentController(IncidentService incidentService) : ControllerBase
+public class IncidentController(IIncidentService incidentService) : ControllerBase
 {
     [HttpPost]
+    [ProducesResponseType(typeof(Guid), 201)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> Post([FromBody] CreateIncidentCommand incident)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         var id = await incidentService.CreateAsync(incident);
         return Created("api/incident", new { Id = id });
     }
 
     [HttpPost("bulk")]
+    [ProducesResponseType(typeof(BulkCreateResult), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> BulkCreate([FromBody] BulkCreateIncidentsCommand command)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         var result = await incidentService.BulkCreateAsync(command);
         return Ok(new { CreatedCount = result.CreatedCount });
     }
 
     [HttpGet]
+    [ProducesResponseType(typeof((int Page, int PageSize, int TotalCount, IEnumerable<IncidentDto> Items)), 200)]
     public async Task<IActionResult> GetPaginated([FromQuery] string search = "", [FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
     {
         var result = await incidentService.GetPaginatedAsync(search, pageNumber, pageSize);
@@ -30,6 +41,8 @@ public class IncidentController(IncidentService incidentService) : ControllerBas
     }
 
     [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(IncidentDto), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> GetById(Guid id)
     {
         var incident = await incidentService.GetByIdAsync(id);
@@ -38,6 +51,7 @@ public class IncidentController(IncidentService incidentService) : ControllerBas
     }
 
     [HttpGet("enums")]
+    [ProducesResponseType(typeof(object), 200)]
     public async Task<IActionResult> GetEnums([FromQuery] string? name)
     {
         var enums = await incidentService.GetEnumsAsync(name);
@@ -45,6 +59,7 @@ public class IncidentController(IncidentService incidentService) : ControllerBas
     }
 
     [HttpPut("clusters")]
+    [ProducesResponseType(typeof(object), 200)]
     public async Task<IActionResult> GenerateClusters()
     {
         var result = await incidentService.GenerateClustersAsync();
@@ -52,6 +67,7 @@ public class IncidentController(IncidentService incidentService) : ControllerBas
     }
 
     [HttpPut("grouped-clusters")]
+    [ProducesResponseType(typeof(object), 200)]
     public async Task<IActionResult> GenerateGroupedClusters()
     {
         var result = await incidentService.GenerateGroupedClustersAsync();
@@ -59,6 +75,7 @@ public class IncidentController(IncidentService incidentService) : ControllerBas
     }
 
     [HttpDelete]
+    [ProducesResponseType(typeof(void), 204)]
     public async Task<IActionResult> Delete()
     {
         await incidentService.ClearAsync();
@@ -66,36 +83,61 @@ public class IncidentController(IncidentService incidentService) : ControllerBas
     }
 
     [HttpPost("forecast/statistical")]
+    [ProducesResponseType(typeof(object), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> GenerateStatisticalForecast([FromBody] StatisticalForecastRequest request)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         var forecast = await incidentService.GenerateStatisticalForecastAsync(request);
         return Ok(forecast);
     }
 
     [HttpPost("forecast/validate")]
+    [ProducesResponseType(typeof(object), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> ValidateForecastModel([FromBody] ValidateForecastModelCommand request)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         var validation = await incidentService.ValidateForecastModelAsync(request);
         return Ok(validation);
     }
 
     [HttpPost("forecast/assess-data-quality")]
+    [ProducesResponseType(typeof(object), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> AssessDataQuality([FromBody] IEnumerable<ClusterGroup> clusterData)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         var assessment = await incidentService.AssessDataQualityAsync(clusterData);
         return Ok(assessment);
     }
 
     [HttpPost("forecast/hotspots")]
+    [ProducesResponseType(typeof(object), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> PredictHotspots([FromBody] PredictHotspotsCommand command)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         var hotspots = await incidentService.PredictHotspotsAsync(command);
         return Ok(hotspots);
     }
 
     [HttpPost("anomalies")]
+    [ProducesResponseType(typeof(object), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> DetectAnomalies([FromBody] DetectAnomaliesCommand command)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         var anomalies = await incidentService.DetectAnomaliesAsync(command);
         return Ok(anomalies);
     }

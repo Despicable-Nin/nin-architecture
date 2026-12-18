@@ -152,6 +152,79 @@ Frontend types mirror these DTOs by hand — **any DTO/endpoint change requires 
 4. Frontend type sync for all migrated DTOs
 5. Integration testing against Swagger UI
 
+## Session Hand-off: AnalysisRun EF Core Migration (2026-12-18)
+
+**Status:** AnalysisRunService migrated from in-memory `static List<AnalysisRunDto>` to EF Core SQLite. Build passes — 0 errors.
+
+### What was changed
+| # | File | Change |
+|---|------|--------|
+| 1 | **NEW** `Entities/AnalysisRun.cs` | Local EF Core entity: `Guid Id`, `string ParametersJson`, `string ClusterGroupsJson`, `string QualityMetricsJson`, `string CreatedById`, `DateTimeOffset CreatedAt`. No Domain references. |
+| 2 | `Data/ApplicationDbContext.cs` | Added `DbSet<AnalysisRun> AnalysisRuns` + entity config (table `AnalysisRun`, PK `Id`, index `IX_AnalysisRun_CreatedAt`, `CreatedById` max 450) |
+| 3 | `Services/AnalysisRunService.cs` | Replaced `static List<AnalysisRunDto>` with `ApplicationDbContext context`. All methods now use EF Core (`Add`, `FindAsync`, `Remove`, `SaveChangesAsync`). DTO mapping via `MapToDto()` helper. |
+| 4 | `Controllers/AnalysisRunController.cs` | Constructor changed to `IAnalysisRunService` (interface). Added `[ProducesResponseType]` on all 4 endpoints. Added `ModelState.IsValid` check on POST. Mapped `ArgumentException` → `BadRequest`. |
+
+### Key design decisions
+- **No Domain references:** Entity is local in `espasyo.API/Entities/`, following the Street/Precinct pattern. Zero imports from espasyo.Domain or espasyo.Infrastructure.
+- **DTOs unchanged:** `AnalysisRunDto` keeps `CreatedBy` (string) and `CreatedAt` (DateTime). Mapping happens in service — no tight coupling.
+- **`Clear()` preserved:** Uses `RemoveRange` without `SaveChangesAsync` to match original in-memory semantics (test-only method).
+
+### Remaining work (unchanged from prior hand-off)
+1. Wire up EF Core + SQL Server connection in espasyo.API
+2. Enable JWT auth middleware and `[Authorize]` on endpoints
+3. Replace in-memory services with repository pattern (Incident, ForecastRun, ForecastPreferences, Manpower still in-memory)
+4. Frontend type sync for all migrated DTOs
+5. Integration testing against Swagger UI
+
+## Session Hand-off: ForecastPreferences EF Core Migration (2026-12-18)
+
+**Status:** ForecastPreferencesService migrated from in-memory `static Dictionary<string, ForecastPreferencesDto>` to EF Core SQLite. Build passes — 0 errors.
+
+### What was changed
+| # | File | Change |
+|---|------|--------|
+| 1 | **NEW** `Entities/UserForecastPreference.cs` | Local EF Core entity: `Guid Id`, `string UserId`, `int DefaultHorizon`, `double DefaultConfidenceLevel`, `string DefaultModelType`, booleans, `PreferredTopN`, nullable strings. No Domain references. |
+| 2 | `Data/ApplicationDbContext.cs` | Added `DbSet<UserForecastPreference>` + entity config (table `UserForecastPreference`, PK `Id`, unique index on `UserId`) |
+| 3 | `Services/ForecastPreferencesService.cs` | Replaced `static Dictionary<string, ForecastPreferencesDto>` with `ApplicationDbContext context`. GET: find or create new with defaults. PUT: upsert pattern. DTO mapping via `MapToDto()` helper. |
+| 4 | `Controllers/ForecastPreferencesController.cs` | Constructor changed to `IForecastPreferencesService` (interface). Added `[ProducesResponseType]` on both endpoints. Added `ModelState.IsValid` check on PUT. |
+
+### Key design decisions
+- **No Domain references:** Entity is local in `espasyo.API/Entities/`, following the Street/Precinct/AnalysisRun pattern. Zero imports from espasyo.Domain or espasyo.Infrastructure.
+- **DTOs unchanged:** `ForecastPreferencesDto` keeps its record shape with defaults. Mapping happens in service — no tight coupling.
+- **GET returns defaults on missing:** Mirrors source behavior — if no row exists, creates a new entity with default values and returns it (no save).
+
+### Remaining work (unchanged from prior hand-off)
+1. Wire up EF Core + SQL Server connection in espasyo.API
+2. Enable JWT auth middleware and `[Authorize]` on endpoints
+3. Replace in-memory services with repository pattern (Incident, ForecastRun, Manpower still in-memory)
+4. Frontend type sync for all migrated DTOs
+5. Integration testing against Swagger UI
+
+## Session Hand-off: Incident EF Core Migration (2026-12-18)
+
+**Status:** IncidentService migrated from in-memory `static List<IncidentDto>` to EF Core SQLite. Build passes — 0 errors.
+
+### What was changed
+| # | File | Change |
+|---|------|--------|
+| 1 | **NEW** `Entities/Incident.cs` | Local EF Core entity: `Guid Id`, `string? CaseId`, `string? Address`, `string? SanitizedAddress`, `string Severity`, `string CrimeType`, `string Motive`, `Guid PrecinctId`, `string? AdditionalInformation`, `string Weather`, `DateTimeOffset TimeStamp`. No Domain references. |
+| 2 | `Data/ApplicationDbContext.cs` | Added `DbSet<Incident>` + entity config (table `Incident`, PK `Id`, FK `PrecinctId` → `Precinct`, index `IX_Incident_TimeStamp`) |
+| 3 | `Services/IncidentService.cs` | Replaced `static List<IncidentDto>` with `ApplicationDbContext context`. CRUD uses EF Core (`Add`, `FindAsync`, `RemoveRange`, `SaveChangesAsync`). 6 ML placeholder methods preserved as-is. DTO mapping via `MapToDto()` helper. |
+| 4 | `Controllers/IncidentController.cs` | Constructor changed to `IIncidentService` (interface). Added `[ProducesResponseType]` on all 13 endpoints. Added `ModelState.IsValid` checks on POST/PUT actions. |
+
+### Key design decisions
+- **No Domain references:** Entity is local in `espasyo.API/Entities/`, following the Street/Precinct/AnalysisRun pattern. Zero imports from espasyo.Domain or espasyo.Infrastructure.
+- **Enum fields stored as strings:** Severity, CrimeType, Motive, Weather stored as string columns — no Domain enum dependency.
+- **ML endpoints preserved as placeholders:** GenerateClusters, GenerateGroupedClusters, GenerateStatisticalForecast, ValidateForecastModel, AssessDataQuality, PredictHotspots, DetectAnomalies — all return placeholder responses. ML infrastructure lives in espasyo.Infrastructure (not espasyo.API).
+- **DTOs unchanged:** `IncidentDto` keeps its record shape. Mapping happens in service — no tight coupling.
+
+### Remaining work (unchanged from prior hand-off)
+1. Wire up EF Core + SQL Server connection in espasyo.API
+2. Enable JWT auth middleware and `[Authorize]` on endpoints
+3. Replace in-memory services with repository pattern (ForecastRun, Manpower still in-memory)
+4. Frontend type sync for all migrated DTOs
+5. Integration testing against Swagger UI
+
 ## Constraints (enforced)
 
 1. **Controllers are thin.** HTTP plumbing, model binding, and `IActionResult` mapping only. Business logic belongs in `espasyo.Application` use cases; data access behind repository interfaces.

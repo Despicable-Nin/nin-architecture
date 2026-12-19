@@ -251,7 +251,34 @@ Frontend types mirror these DTOs by hand — **any DTO/endpoint change requires 
 ### Remaining work (unchanged from prior hand-off)
 1. Wire up EF Core + SQL Server connection in espasyo.API
 2. Enable JWT auth middleware and `[Authorize]` on endpoints
-3. Replace in-memory services with repository pattern (Manpower still in-memory)
+3. Replace in-memory services with repository pattern (all in-memory services now migrated — only Geocoding mock remains)
+4. Frontend type sync for all migrated DTOs
+5. Integration testing against Swagger UI
+
+## Session Hand-off: Manpower EF Core Migration (2026-12-18)
+
+**Status:** ManpowerService migrated from 2 static collections to EF Core SQLite. Build passes — 0 errors.
+
+### What was changed
+| # | File | Change |
+|---|------|--------|
+| 1 | **NEW** `Entities/Manpower.cs` | Local EF Core entity: `Guid Id`, `Guid PrecinctId`, `int Shift`, `int HeadCount`, `string Status`, `DateTimeOffset LastUpdated`. FK to Precinct via `PrecinctId`. No Domain references. |
+| 2 | **NEW** `Entities/PrecinctMetadata.cs` | Local EF Core entity for precinct metadata: `string Code` (PK), `string Name`, nullable `Population/AreaKm2/Latitude/Longitude/Description/ContactInfo`. Separate from existing Precinct entity. |
+| 3 | `Data/ApplicationDbContext.cs` | Added `DbSet<Manpower>` + `DbSet<PrecinctMetadata>` + entity configs (PKs, indexes) |
+| 4 | `Services/ManpowerService.cs` | Replaced 2 static collections with EF Core. CRUD uses `Add/FindAsync/Remove/SaveChangesAsync`. Analysis/allocation methods preserved as business logic (no ML). DTO mapping via `MapToDto()` helper. |
+| 5 | `Controllers/ManpowerController.cs` | Constructor changed to `IManpowerService` (interface). Added `[ProducesResponseType]` on all 12 endpoints. Added `ModelState.IsValid` checks on POST/PUT actions. |
+
+### Key design decisions
+- **No Domain references:** Both entities are local in `espasyo.API/Entities/`. Zero imports from espasyo.Domain or espasyo.Infrastructure.
+- **Shift stored as int:** Matches current DTO contract (`int Shift`) — no Domain enum dependency.
+- **PrecinctName not stored:** Manpower entity stores only `Guid PrecinctId` (denormalized name would require FK to Precinct which already exists). Controller passes precinct name from command input.
+- **Analysis/allocation preserved:** `AnalyzeManpowerAsync` and `CalculateDynamicAllocationAsync` use business logic algorithms (simplified allocation formula) — no ML infrastructure needed.
+- **PrecinctMetadata separate:** ManpowerService's `_precincts` dictionary stores metadata distinct from the Precinct entity (population, area, coordinates). Stored in its own table.
+
+### Remaining work (unchanged from prior hand-off)
+1. Wire up EF Core + SQL Server connection in espasyo.API
+2. Enable JWT auth middleware and `[Authorize]` on endpoints
+3. All in-memory services now migrated — only Geocoding mock remains
 4. Frontend type sync for all migrated DTOs
 5. Integration testing against Swagger UI
 

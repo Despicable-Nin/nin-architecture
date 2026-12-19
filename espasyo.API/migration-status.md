@@ -146,9 +146,12 @@
 
 ### Completed
 - DTOs: `ManpowerDto`, `CreateManpowerCommand`, `UpdateManpowerCommand`, etc. ✅
-- Service: `ManpowerService` (in-memory CRUD + analysis) ✅
-- Controller: `ManpowerController` (12 endpoints) ✅
+- Entities: `Manpower` + `PrecinctMetadata` in `Entities/` (local EF Core entities) ✅
+- Service: `ManpowerService` (EF Core — `ApplicationDbContext`) ✅
+- Controller: `ManpowerController` (12 endpoints, `[ProducesResponseType]`, interface injection) ✅
 - DI registered in `Program.cs` ✅
+- **Persistence:** Replaced 2 static collections (`Dictionary<Guid, ManpowerDto>`, `Dictionary<string, PrecinctData>`) with EF Core SQLite ✅
+- **DbContext:** Added `DbSet<Manpower>` + `DbSet<PrecinctMetadata>` + entity configs (PKs, indexes) ✅
 
 ---
 

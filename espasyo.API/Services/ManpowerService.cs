@@ -1,107 +1,99 @@
+using espasyo.API.Data;
 using espasyo.API.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace espasyo.API.Services;
 
-public class ManpowerService : IManpowerService
+public class ManpowerService(ApplicationDbContext context) : IManpowerService
 {
-    private static readonly Dictionary<Guid, ManpowerDto> _manpower = new();
-    private static readonly Dictionary<string, PrecinctData> _precincts = new();
-    private static int _nextId = 1;
-
-    public void Clear()
+    public async Task<ManpowerDto[]> GetAllAsync()
     {
-        _manpower.Clear();
-        _precincts.Clear();
+        var entities = await context.Manpowers.ToListAsync();
+        return entities.Select(MapToDto).ToArray();
     }
 
-    public Task<ManpowerDto[]> GetAllAsync()
+    public async Task<ManpowerDto> GetByIdAsync(Guid id)
     {
-        return Task.FromResult(_manpower.Values.ToArray());
-    }
-
-    public Task<ManpowerDto> GetByIdAsync(Guid id)
-    {
-        if (_manpower.TryGetValue(id, out var mp))
-            return Task.FromResult(mp);
-        return Task.FromResult<ManpowerDto>(null!);
+        var entity = await context.Manpowers.FindAsync(id);
+        if (entity == null) return null!;
+        return MapToDto(entity);
     }
 
     public async Task<Guid> CreateAsync(CreateManpowerCommand command)
     {
-        if (_manpower.Values.Any(m => m.PrecinctId == command.PrecinctId && m.Shift == command.Shift))
+        var exists = await context.Manpowers
+            .AnyAsync(m => m.PrecinctId == command.PrecinctId && m.Shift == command.Shift);
+
+        if (exists)
             throw new InvalidOperationException($"Manpower already exists for precinct {command.PrecinctName} with shift {command.Shift}");
 
-        var id = Guid.NewGuid();
-        var now = DateTime.UtcNow;
-        var dto = new ManpowerDto(id, command.PrecinctId, command.PrecinctName, command.HeadCount, command.Shift, command.Status, now, now);
-        _manpower[id] = dto;
-        return id;
+        var entity = new Entities.Manpower(command.PrecinctId, command.Shift, command.HeadCount);
+        context.Manpowers.Add(entity);
+        await context.SaveChangesAsync();
+
+        return entity.Id;
     }
 
     public async Task<ManpowerDto> UpsertAsync(CreateManpowerCommand command)
     {
-        var existing = _manpower.Values.FirstOrDefault(m => m.PrecinctId == command.PrecinctId && m.Shift == command.Shift);
+        var existing = await context.Manpowers
+            .FirstOrDefaultAsync(m => m.PrecinctId == command.PrecinctId && m.Shift == command.Shift);
+
         if (existing != null)
         {
-            var updated = existing with
-            {
-                HeadCount = command.HeadCount,
-                Status = command.Status,
-                UpdatedAt = DateTime.UtcNow
-            };
-            _manpower[updated.Id] = updated;
-            return updated;
+            existing.UpdateHeadCount(command.HeadCount);
+            await context.SaveChangesAsync();
+            return MapToDto(existing);
         }
 
-        var id = Guid.NewGuid();
-        var now = DateTime.UtcNow;
-        var dto = new ManpowerDto(id, command.PrecinctId, command.PrecinctName, command.HeadCount, command.Shift, command.Status, now, now);
-        _manpower[id] = dto;
-        return dto;
+        var entity = new Entities.Manpower(command.PrecinctId, command.Shift, command.HeadCount);
+        context.Manpowers.Add(entity);
+        await context.SaveChangesAsync();
+
+        return MapToDto(entity);
     }
 
     public async Task<bool> UpdateAsync(Guid id, UpdateManpowerCommand command)
     {
-        if (!_manpower.TryGetValue(id, out var existing))
-            return false;
+        var existing = await context.Manpowers.FindAsync(id);
+        if (existing == null) return false;
 
-        var updated = existing with
-        {
-            PrecinctId = command.PrecinctId ?? existing.PrecinctId,
-            PrecinctName = command.PrecinctName ?? existing.PrecinctName,
-            HeadCount = command.HeadCount ?? existing.HeadCount,
-            Shift = command.Shift ?? existing.Shift,
-            Status = command.Status ?? existing.Status,
-            UpdatedAt = DateTime.UtcNow
-        };
-        _manpower[id] = updated;
+        if (command.PrecinctId.HasValue)
+            existing.UpdateHeadCount(command.HeadCount ?? existing.HeadCount);
+
+        await context.SaveChangesAsync();
         return true;
     }
 
-    public Task<IEnumerable<ManpowerDto>> GetByPrecinctAsync(Guid precinctId)
+    public async Task<IEnumerable<ManpowerDto>> GetByPrecinctAsync(Guid precinctId)
     {
-        return Task.FromResult(_manpower.Values.Where(m => m.PrecinctId == precinctId));
+        var entities = await context.Manpowers
+            .Where(m => m.PrecinctId == precinctId)
+            .ToListAsync();
+
+        return entities.Select(MapToDto);
     }
 
-    public Task<ManpowerSummary> GetSummaryAsync(int year)
+    public async Task<ManpowerSummary> GetSummaryAsync(int year)
     {
-        var manpowers = _manpower.Values.ToArray();
-        var summary = new ManpowerSummary(
+        var manpowers = await context.Manpowers.ToListAsync();
+
+        var breakdown = manpowers
+            .GroupBy(m => m.PrecinctId.ToString())
+            .Select(g => new PrecinctBreakdown(g.Key, g.Sum(m => m.HeadCount)))
+            .OrderByDescending(x => x.Allocation)
+            .ToList();
+
+        return new ManpowerSummary(
             year,
-            manpowers.Length,
+            manpowers.Count,
             manpowers.Sum(m => m.HeadCount),
-            manpowers.Any() ? manpowers.Average(m => m.HeadCount) : 0,
-            manpowers.GroupBy(m => m.PrecinctName)
-                .Select(g => new PrecinctBreakdown(g.Key, g.Sum(m => m.HeadCount)))
-                .OrderByDescending(x => x.Allocation)
-                .ToList()
-        );
-        return Task.FromResult(summary);
+            manpowers.Any() ? manpowers.Average(m => (double)m.HeadCount) : 0,
+            breakdown);
     }
 
     public Task<DynamicAllocationResponse> AnalyzeManpowerAsync(ManpowerAnalysisRequest request)
     {
-        // Simplified analysis using predicted case counts
         var recommendations = request.PredictedCaseCounts
             .Select(kv => new AllocationRecommendation(
                 kv.Key.ToString(),
@@ -111,6 +103,7 @@ public class ManpowerService : IManpowerService
                 $"Recommended {CalculateSimplifiedAllocation(kv.Value)} officers for {kv.Value} predicted crimes based on dynamic analysis."
             ))
             .ToList();
+
         return Task.FromResult(new DynamicAllocationResponse(recommendations));
     }
 
@@ -123,12 +116,14 @@ public class ManpowerService : IManpowerService
             DetermineWorkloadLevel(f.PredictedCount),
             $"Recommended {CalculateSimplifiedAllocation(f.PredictedCount)} officers for {f.PredictedCount} predicted crimes based on dynamic analysis."
         )).ToList();
+
         return Task.FromResult(new DynamicAllocationResponse(recommendations));
     }
 
-    public Task<PrecinctData[]> GetPrecinctsAsync()
+    public async Task<PrecinctData[]> GetPrecinctsAsync()
     {
-        return Task.FromResult(_precincts.Values.ToArray());
+        var entities = await context.PrecinctMetadatas.ToListAsync();
+        return entities.Select(MapToPrecinctData).ToArray();
     }
 
     public async Task<(int TotalProcessed, int Created, int Updated)> UpsertPrecinctsAsync(UpsertPrecinctsRequest request)
@@ -138,18 +133,36 @@ public class ManpowerService : IManpowerService
 
         foreach (var precinct in request.Precincts)
         {
-            if (_precincts.ContainsKey(precinct.Code))
+            var existing = await context.PrecinctMetadatas.FindAsync(precinct.Code);
+            if (existing != null)
             {
-                _precincts[precinct.Code] = precinct;
+                existing.Name = precinct.Name ?? existing.Name;
+                existing.Population = precinct.Population ?? existing.Population;
+                existing.AreaKm2 = precinct.AreaKm2 ?? existing.AreaKm2;
+                existing.Latitude = precinct.Latitude ?? existing.Latitude;
+                existing.Longitude = precinct.Longitude ?? existing.Longitude;
+                existing.Description = precinct.Description ?? existing.Description;
+                existing.ContactInfo = precinct.ContactInfo ?? existing.ContactInfo;
                 updated++;
             }
             else
             {
-                _precincts[precinct.Code] = precinct;
+                context.PrecinctMetadatas.Add(new Entities.PrecinctMetadata
+                {
+                    Code = precinct.Code,
+                    Name = precinct.Name ?? string.Empty,
+                    Population = precinct.Population,
+                    AreaKm2 = precinct.AreaKm2,
+                    Latitude = precinct.Latitude,
+                    Longitude = precinct.Longitude,
+                    Description = precinct.Description,
+                    ContactInfo = precinct.ContactInfo
+                });
                 created++;
             }
         }
 
+        await context.SaveChangesAsync();
         return (request.Precincts.Count, created, updated);
     }
 
@@ -161,8 +174,37 @@ public class ManpowerService : IManpowerService
             (Value: 1, Name: "Evening", DisplayName: "Evening (2:00 PM - 10:00 PM)"),
             (Value: 2, Name: "Night", DisplayName: "Night (10:00 PM - 6:00 AM)")
         }.Select(s => new ShiftInfo(s.Value, s.Name, s.DisplayName)).ToArray();
+
         return Task.FromResult(shifts);
     }
+
+    public void Clear()
+    {
+        context.PrecinctMetadatas.RemoveRange(context.PrecinctMetadatas);
+        context.Manpowers.RemoveRange(context.Manpowers);
+    }
+
+    private static ManpowerDto MapToDto(Entities.Manpower entity) =>
+        new(
+            entity.Id,
+            entity.PrecinctId,
+            string.Empty, // PrecinctName — not stored in local entity
+            entity.HeadCount,
+            entity.Shift,
+            entity.Status,
+            entity.LastUpdated.DateTime,
+            entity.LastUpdated.DateTime);
+
+    private static PrecinctData MapToPrecinctData(Entities.PrecinctMetadata entity) =>
+        new(
+            entity.Name,
+            entity.Code,
+            entity.Population,
+            entity.AreaKm2,
+            entity.Latitude,
+            entity.Longitude,
+            entity.Description,
+            entity.ContactInfo);
 
     private static int CalculateSimplifiedAllocation(int predictedCrimes)
     {

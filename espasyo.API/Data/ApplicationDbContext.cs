@@ -16,6 +16,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Entities.ForecastResult> ForecastResults { get; set; } = null!;
     public DbSet<Entities.SpatialForecastResult> SpatialForecastResults { get; set; } = null!;
     public DbSet<Entities.SeasonalDecompositionResult> SeasonalDecompositionResults { get; set; } = null!;
+    public DbSet<Entities.Manpower> Manpowers { get; set; } = null!;
+    public DbSet<Entities.PrecinctMetadata> PrecinctMetadatas { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -213,6 +215,40 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .WithMany(f => f.SeasonalResults)
                 .HasForeignKey(f => f.ForecastRunId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Configure Manpower entity
+        builder.Entity<Entities.Manpower>(entity =>
+        {
+            entity.ToTable("Manpower");
+
+            entity.HasKey(m => m.Id);
+
+            entity.Property(m => m.Id).IsRequired().ValueGeneratedOnAdd();
+            entity.Property(m => m.PrecinctId).IsRequired();
+            entity.Property(m => m.Shift).IsRequired();
+            entity.Property(m => m.HeadCount).IsRequired();
+            entity.Property(m => m.Status).IsRequired().HasMaxLength(20);
+            entity.Property(m => m.LastUpdated).IsRequired();
+
+            entity.HasIndex(m => m.PrecinctId).HasDatabaseName("IX_Manpower_PrecinctId");
+        });
+
+        // Configure PrecinctMetadata entity
+        builder.Entity<Entities.PrecinctMetadata>(entity =>
+        {
+            entity.ToTable("PrecinctMetadata");
+
+            entity.HasKey(p => p.Code);
+
+            entity.Property(p => p.Code).IsRequired().HasMaxLength(10);
+            entity.Property(p => p.Name).IsRequired().HasMaxLength(100);
+            entity.Property(p => p.Population);
+            entity.Property(p => p.AreaKm2).HasPrecision(10, 4);
+            entity.Property(p => p.Latitude).HasPrecision(10, 7);
+            entity.Property(p => p.Longitude).HasPrecision(10, 7);
+            entity.Property(p => p.Description).HasMaxLength(2000);
+            entity.Property(p => p.ContactInfo).HasMaxLength(500);
         });
     }
 }

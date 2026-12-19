@@ -3,7 +3,14 @@ namespace espasyo.API.Models;
 public record ForecastRunDto(
     Guid Id,
     string Name,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    Guid PrecinctId,
+    int Horizon,
+    double ConfidenceLevel,
+    string ModelType,
+    string Status,
+    string GeneratedById,
+    int TotalSeries);
 
 public record SaveForecastRunCommand(string Name, string ParametersJson);
 public record SaveForecastSnapshotCommand(Guid ForecastRunId, string SnapshotData);

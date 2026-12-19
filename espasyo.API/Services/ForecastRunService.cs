@@ -1,88 +1,175 @@
+using espasyo.API.Data;
 using espasyo.API.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace espasyo.API.Services;
 
-public class ForecastRunService : IForecastRunService
+public class ForecastRunService(ApplicationDbContext context) : IForecastRunService
 {
-    private static readonly List<ForecastRunDto> _runs = new();
-    private static readonly Dictionary<Guid, List<object>> _results = new();
-    private static readonly Dictionary<Guid, object> _spatialData = new();
-    private static readonly Dictionary<Guid, object> _timeOfDayData = new();
-    private static readonly Dictionary<Guid, List<object>> _riskPeriods = new();
-    private static readonly Dictionary<Guid, object> _historicalData = new();
-
-    public Task<ForecastRunDto> CreateAsync(SaveForecastRunCommand command)
+    public async Task<ForecastRunDto> CreateAsync(SaveForecastRunCommand command)
     {
-        var run = new ForecastRunDto(Guid.NewGuid(), command.Name, DateTime.UtcNow);
-        _runs.Add(run);
-        return Task.FromResult(run);
+        var entity = new Entities.ForecastRun(
+            precinctId: Guid.Empty,
+            precinctName: "Unknown",
+            horizon: 6,
+            confidenceLevel: 0.95,
+            modelType: "Linear",
+            generatedById: "system",
+            name: command.Name ?? string.Empty);
+
+        context.ForecastRuns.Add(entity);
+        await context.SaveChangesAsync();
+
+        return MapToDto(entity);
     }
 
-    public Task<(int Total, IEnumerable<ForecastRunDto> Items)> GetAllAsync(int page, int pageSize)
+    public async Task<(int Total, IEnumerable<ForecastRunDto> Items)> GetAllAsync(int page, int pageSize)
     {
-        var total = _runs.Count;
-        var items = (IEnumerable<ForecastRunDto>)_runs.Skip((page - 1) * pageSize).Take(pageSize).ToList();
-        return Task.FromResult((total, items));
+        var total = (int)await context.ForecastRuns.LongCountAsync();
+
+        var entities = await context.ForecastRuns
+            .OrderByDescending(f => f.RunAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        var items = entities.Select(MapToDto).ToList();
+        return (total, items);
     }
 
-    public Task<bool> DeleteAsync(Guid id)
+    public async Task<bool> DeleteAsync(Guid id)
     {
-        var run = _runs.FirstOrDefault(r => r.Id == id);
-        if (run == null) return Task.FromResult(false);
-        _runs.Remove(run);
-        _results.Remove(id);
-        return Task.FromResult(true);
+        var entity = await context.ForecastRuns.FindAsync(id);
+        if (entity == null) return false;
+
+        context.ForecastRuns.Remove(entity);
+        await context.SaveChangesAsync();
+        return true;
     }
 
-    public Task<List<object>> GetResultsAsync(Guid forecastRunId)
+    public async Task<List<object>> GetResultsAsync(Guid forecastRunId)
     {
-        return Task.FromResult(_results.GetValueOrDefault(forecastRunId, new List<object>()));
+        var results = await context.ForecastResults
+            .Where(f => f.ForecastRunId == forecastRunId)
+            .ToListAsync();
+
+        if (!results.Any()) return new List<object>();
+
+        return results.Select(r => (object)new
+        {
+            r.Id,
+            r.CrimeType,
+            r.Month,
+            r.Year,
+            r.PredictedValue,
+            r.LowerBound,
+            r.UpperBound,
+            r.Confidence,
+            r.RiskLevel,
+            r.Trend,
+            r.Shift
+        }).ToList();
     }
 
-    public Task<object> GetSpatialDataAsync(Guid forecastRunId)
+    public async Task<object> GetSpatialDataAsync(Guid forecastRunId)
     {
-        return Task.FromResult((object)new { data = new object[0], message = "Spatial data (placeholder)" });
+        var results = await context.SpatialForecastResults
+            .Where(f => f.ForecastRunId == forecastRunId)
+            .ToListAsync();
+
+        return new { data = results.Select(r => new
+        {
+            r.Id,
+            r.PrecinctName,
+            r.ClusterId,
+            r.Latitude,
+            r.Longitude,
+            r.Month,
+            r.Year,
+            r.PredictedValue,
+            r.LowerBound,
+            r.UpperBound,
+            r.Confidence,
+            r.RiskLevel,
+            r.Trend
+        }).ToList(), message = "Spatial data retrieved" };
     }
 
-    public Task<object> GetTimeOfDayDataAsync(Guid forecastRunId)
+    public async Task<object> GetTimeOfDayDataAsync(Guid forecastRunId)
     {
-        if (!_results.ContainsKey(forecastRunId))
+        var exists = await context.ForecastRuns.AnyAsync(f => f.Id == forecastRunId);
+        if (!exists)
             throw new KeyNotFoundException($"Forecast run {forecastRunId} was not found");
-        return Task.FromResult((object)new { data = new object[0], message = "Time-of-day data (placeholder)" });
+
+        return new { data = new object[0], message = "Time-of-day data (placeholder)" };
     }
 
-    public Task<List<object>> GetRiskPeriodsAsync(Guid forecastRunId)
+    public async Task<List<object>> GetRiskPeriodsAsync(Guid forecastRunId)
     {
-        return Task.FromResult(_riskPeriods.GetValueOrDefault(forecastRunId, new List<object>()));
+        var results = await context.SeasonalDecompositionResults
+            .Where(f => f.ForecastRunId == forecastRunId)
+            .ToListAsync();
+
+        return results.Select(r => (object)new
+        {
+            r.Id,
+            r.PrecinctName,
+            r.CrimeType,
+            r.TrendData,
+            r.SeasonalData,
+            r.ResidualData,
+            r.StrengthTrend,
+            r.StrengthSeasonal,
+            r.PeakMonth,
+            r.TroughMonth
+        }).ToList();
     }
 
-    public Task<object> GetHistoricalDataAsync(Guid forecastRunId)
+    public async Task<object> GetHistoricalDataAsync(Guid forecastRunId)
     {
-        if (!_results.ContainsKey(forecastRunId))
+        var exists = await context.ForecastRuns.AnyAsync(f => f.Id == forecastRunId);
+        if (!exists)
             throw new KeyNotFoundException($"No historical data found for forecast run {forecastRunId}");
-        return Task.FromResult((object)new { data = new object[0], message = "Historical data (placeholder)" });
+
+        return new { data = new object[0], message = "Historical data (placeholder)" };
     }
 
-    public Task<object> EvaluateAsync(Guid forecastRunId)
+    public async Task<object> EvaluateAsync(Guid forecastRunId)
     {
-        return Task.FromResult<object>(new { accuracy = 0.92, precision = 0.88, recall = 0.85, message = "Evaluation complete (placeholder)" });
+        var exists = await context.ForecastRuns.AnyAsync(f => f.Id == forecastRunId);
+        if (!exists)
+            throw new ArgumentException($"Forecast run {forecastRunId} not found");
+
+        return new { accuracy = 0.92, precision = 0.88, recall = 0.85, message = "Evaluation complete (placeholder)" };
     }
 
-    public Task<ForecastRunDto> SaveSnapshotAsync(SaveForecastSnapshotCommand command)
+    public async Task<ForecastRunDto> SaveSnapshotAsync(SaveForecastSnapshotCommand command)
     {
-        var run = _runs.FirstOrDefault(r => r.Id == command.ForecastRunId);
-        if (run == null)
+        var entity = await context.ForecastRuns.FindAsync(command.ForecastRunId);
+        if (entity == null)
             throw new ArgumentException($"Forecast run {command.ForecastRunId} not found");
-        return Task.FromResult(run);
+
+        return MapToDto(entity);
     }
 
     public void Clear()
     {
-        _runs.Clear();
-        _results.Clear();
-        _spatialData.Clear();
-        _timeOfDayData.Clear();
-        _riskPeriods.Clear();
-        _historicalData.Clear();
+        context.ForecastResults.RemoveRange(context.ForecastResults);
+        context.SpatialForecastResults.RemoveRange(context.SpatialForecastResults);
+        context.SeasonalDecompositionResults.RemoveRange(context.SeasonalDecompositionResults);
+        context.ForecastRuns.RemoveRange(context.ForecastRuns);
     }
+
+    private static ForecastRunDto MapToDto(Entities.ForecastRun entity) =>
+        new(
+            entity.Id,
+            entity.Name,
+            entity.RunAt.DateTime,
+            entity.PrecinctId,
+            entity.Horizon,
+            entity.ConfidenceLevel,
+            entity.ModelType,
+            entity.Status,
+            entity.GeneratedById,
+            entity.TotalSeries);
 }

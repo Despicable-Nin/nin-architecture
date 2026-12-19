@@ -6,11 +6,16 @@ namespace espasyo.API.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public class ForecastRunController(ForecastRunService forecastRunService) : ControllerBase
+public class ForecastRunController(IForecastRunService forecastRunService) : ControllerBase
 {
     [HttpPost]
+    [ProducesResponseType(typeof(Guid), 201)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> SaveForecastRun([FromBody] SaveForecastRunCommand command)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         try
         {
             var run = await forecastRunService.CreateAsync(command);
@@ -23,8 +28,13 @@ public class ForecastRunController(ForecastRunService forecastRunService) : Cont
     }
 
     [HttpPost("snapshot")]
+    [ProducesResponseType(typeof(ForecastRunDto), 201)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> SaveSnapshot([FromBody] SaveForecastSnapshotCommand command, CancellationToken ct = default)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         try
         {
             var result = await forecastRunService.SaveSnapshotAsync(command);
@@ -37,6 +47,7 @@ public class ForecastRunController(ForecastRunService forecastRunService) : Cont
     }
 
     [HttpGet]
+    [ProducesResponseType(typeof((int Total, IEnumerable<ForecastRunDto> Items)), 200)]
     public async Task<IActionResult> GetForecastRuns([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
         var (total, runs) = await forecastRunService.GetAllAsync(page, pageSize);
@@ -44,6 +55,8 @@ public class ForecastRunController(ForecastRunService forecastRunService) : Cont
     }
 
     [HttpGet("{id:guid}/results")]
+    [ProducesResponseType(typeof(IEnumerable<object>), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> GetForecastResults(Guid id)
     {
         var results = await forecastRunService.GetResultsAsync(id);
@@ -52,6 +65,7 @@ public class ForecastRunController(ForecastRunService forecastRunService) : Cont
     }
 
     [HttpGet("{id:guid}/spatial-data")]
+    [ProducesResponseType(typeof(object), 200)]
     public async Task<IActionResult> GetSpatialData(Guid id, CancellationToken cancellationToken = default)
     {
         var spatialData = await forecastRunService.GetSpatialDataAsync(id);
@@ -59,6 +73,8 @@ public class ForecastRunController(ForecastRunService forecastRunService) : Cont
     }
 
     [HttpGet("{id:guid}/time-of-day-data")]
+    [ProducesResponseType(typeof(object), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> GetTimeOfDayData(Guid id, CancellationToken cancellationToken = default)
     {
         try
@@ -73,6 +89,8 @@ public class ForecastRunController(ForecastRunService forecastRunService) : Cont
     }
 
     [HttpGet("{id:guid}/monthly-risk-periods")]
+    [ProducesResponseType(typeof(IEnumerable<object>), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> GetMonthlyRiskPeriods(Guid id, CancellationToken cancellationToken = default)
     {
         var periods = await forecastRunService.GetRiskPeriodsAsync(id);
@@ -81,6 +99,8 @@ public class ForecastRunController(ForecastRunService forecastRunService) : Cont
     }
 
     [HttpGet("{id:guid}/historical-data")]
+    [ProducesResponseType(typeof(object), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> GetHistoricalData(Guid id, CancellationToken cancellationToken = default)
     {
         try
@@ -95,6 +115,8 @@ public class ForecastRunController(ForecastRunService forecastRunService) : Cont
     }
 
     [HttpGet("{id:guid}/evaluate")]
+    [ProducesResponseType(typeof(object), 200)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> EvaluateForecastRun(Guid id)
     {
         try
@@ -109,6 +131,8 @@ public class ForecastRunController(ForecastRunService forecastRunService) : Cont
     }
 
     [HttpDelete("{id:guid}")]
+    [ProducesResponseType(typeof(void), 204)]
+    [ProducesResponseType(typeof(BadRequestResult), 400)]
     public async Task<IActionResult> DeleteForecastRun(Guid id)
     {
         try

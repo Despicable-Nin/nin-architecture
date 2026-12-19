@@ -221,7 +221,37 @@ Frontend types mirror these DTOs by hand — **any DTO/endpoint change requires 
 ### Remaining work (unchanged from prior hand-off)
 1. Wire up EF Core + SQL Server connection in espasyo.API
 2. Enable JWT auth middleware and `[Authorize]` on endpoints
-3. Replace in-memory services with repository pattern (ForecastRun, Manpower still in-memory)
+3. Replace in-memory services with repository pattern (Manpower still in-memory)
+4. Frontend type sync for all migrated DTOs
+5. Integration testing against Swagger UI
+
+## Session Hand-off: ForecastRun EF Core Migration (2026-12-18)
+
+**Status:** ForecastRunService migrated from 5 static collections to EF Core SQLite. Build passes — 0 errors.
+
+### What was changed
+| # | File | Change |
+|---|------|--------|
+| 1 | **NEW** `Entities/ForecastRun.cs` | Local EF Core entity: `Guid Id`, `Guid PrecinctId`, `string PrecinctName`, `DateTimeOffset RunAt`, `int Horizon`, `double ConfidenceLevel`, `string ModelType/RequestedModelType/EffectiveModelType`, `string? ModelFallbackReason`, `string HistoricalDataJson`, `string Status`, `int TotalSeries`, `string GeneratedById`, `string Name`. No Domain references. |
+| 2 | **NEW** `Entities/ForecastResult.cs` | Local EF Core entity: `Guid Id`, `Guid ForecastRunId`, `string PrecinctName`, `string CrimeType`, `uint ClusterId`, `int Month/Year`, `double PredictedValue/LowerBound/UpperBound`, `double Confidence`, `string RiskLevel/Trend`, `string? Shift`. FK to ForecastRun. |
+| 3 | **NEW** `Entities/SpatialForecastResult.cs` | Local EF Core entity: `Guid Id`, `Guid ForecastRunId`, `string PrecinctName`, `uint ClusterId`, `double? Lat/Lng`, `int Month/Year`, `double PredictedValue/LowerBound/UpperBound`, `double Confidence`, `string RiskLevel/Trend`. FK to ForecastRun. |
+| 4 | **NEW** `Entities/SeasonalDecompositionResult.cs` | Local EF Core entity: `Guid Id`, `Guid ForecastRunId`, `string PrecinctName`, `string CrimeType`, `string TrendData/SeasonalData/ResidualData`, `double StrengthTrend/Seasonal`, `int PeakMonth/TroughMonth`. FK to ForecastRun. |
+| 5 | `Data/ApplicationDbContext.cs` | Added 4 DbSets + entity configs (PKs, FK cascades, indexes on ForecastRunId) |
+| 6 | `Models/ForecastRunDto.cs` | Expanded `ForecastRunDto` from `(Id, Name, CreatedAt)` to match Domain shape (10 fields) |
+| 7 | `Services/ForecastRunService.cs` | Replaced 5 static collections with EF Core. CRUD uses `Add/FindAsync/Remove/SaveChangesAsync`. Result queries use EF Core (`Where`, `ToListAsync`). DTO mapping via `MapToDto()` helper. |
+| 8 | `Controllers/ForecastRunController.cs` | Constructor changed to `IForecastRunService` (interface). Added `[ProducesResponseType]` on all 10 endpoints. Added `ModelState.IsValid` checks on POST actions. |
+
+### Key design decisions
+- **No Domain references:** All 4 entities are local in `espasyo.API/Entities/`. Zero imports from espasyo.Domain or espasyo.Infrastructure.
+- **Enum fields stored as strings:** ModelType, Status, CrimeType, RiskLevel, Trend stored as string columns — no Domain enum dependency.
+- **PrecinctId stored as plain Guid:** No FK navigation to Precinct entity (would require circular reference). `PrecinctName` stored as denormalized string.
+- **DTO expanded:** `ForecastRunDto` now has 10 fields matching the Domain entity shape instead of the previous 3-field stub.
+- **Result queries return typed objects:** `GetResultsAsync`, `GetSpatialDataAsync`, `GetRiskPeriodsAsync` query EF Core entities and project to anonymous objects for JSON serialization.
+
+### Remaining work (unchanged from prior hand-off)
+1. Wire up EF Core + SQL Server connection in espasyo.API
+2. Enable JWT auth middleware and `[Authorize]` on endpoints
+3. Replace in-memory services with repository pattern (Manpower still in-memory)
 4. Frontend type sync for all migrated DTOs
 5. Integration testing against Swagger UI
 

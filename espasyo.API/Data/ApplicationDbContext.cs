@@ -12,6 +12,10 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Entities.AnalysisRun> AnalysisRuns { get; set; } = null!;
     public DbSet<Entities.UserForecastPreference> UserForecastPreferences { get; set; } = null!;
     public DbSet<Entities.Incident> Incidents { get; set; } = null!;
+    public DbSet<Entities.ForecastRun> ForecastRuns { get; set; } = null!;
+    public DbSet<Entities.ForecastResult> ForecastResults { get; set; } = null!;
+    public DbSet<Entities.SpatialForecastResult> SpatialForecastResults { get; set; } = null!;
+    public DbSet<Entities.SeasonalDecompositionResult> SeasonalDecompositionResults { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -117,6 +121,98 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .WithMany()
                 .HasForeignKey(i => i.PrecinctId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Configure ForecastRun entity
+        builder.Entity<Entities.ForecastRun>(entity =>
+        {
+            entity.ToTable("ForecastRun");
+
+            entity.HasKey(f => f.Id);
+
+            entity.Property(f => f.Id).IsRequired().ValueGeneratedOnAdd();
+            entity.Property(f => f.PrecinctId).IsRequired();
+            entity.Property(f => f.PrecinctName).IsRequired().HasMaxLength(100);
+            entity.Property(f => f.RunAt).IsRequired();
+            entity.Property(f => f.Horizon).IsRequired();
+            entity.Property(f => f.ConfidenceLevel).IsRequired();
+            entity.Property(f => f.ModelType).IsRequired().HasMaxLength(50);
+            entity.Property(f => f.RequestedModelType).HasMaxLength(50);
+            entity.Property(f => f.EffectiveModelType).HasMaxLength(50);
+            entity.Property(f => f.ModelFallbackReason).HasMaxLength(500);
+            entity.Property(f => f.HistoricalDataJson).HasMaxLength(10000);
+            entity.Property(f => f.Status).IsRequired().HasMaxLength(20);
+            entity.Property(f => f.GeneratedById).IsRequired().HasMaxLength(450);
+            entity.Property(f => f.Name).HasMaxLength(200);
+
+            entity.HasIndex(f => f.RunAt).HasDatabaseName("IX_ForecastRun_RunAt");
+        });
+
+        // Configure ForecastResult entity
+        builder.Entity<Entities.ForecastResult>(entity =>
+        {
+            entity.ToTable("ForecastResult");
+
+            entity.HasKey(f => f.Id);
+
+            entity.Property(f => f.Id).IsRequired().ValueGeneratedOnAdd();
+            entity.Property(f => f.ForecastRunId).IsRequired();
+            entity.Property(f => f.PrecinctName).IsRequired().HasMaxLength(100);
+            entity.Property(f => f.CrimeType).IsRequired().HasMaxLength(100);
+            entity.Property(f => f.RiskLevel).IsRequired().HasMaxLength(20);
+            entity.Property(f => f.Trend).IsRequired().HasMaxLength(20);
+            entity.Property(f => f.Shift).HasMaxLength(50);
+
+            entity.HasIndex(f => f.ForecastRunId).HasDatabaseName("IX_ForecastResult_ForecastRunId");
+
+            entity.HasOne(f => f.ForecastRun)
+                .WithMany(f => f.ForecastResults)
+                .HasForeignKey(f => f.ForecastRunId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Configure SpatialForecastResult entity
+        builder.Entity<Entities.SpatialForecastResult>(entity =>
+        {
+            entity.ToTable("SpatialForecastResult");
+
+            entity.HasKey(f => f.Id);
+
+            entity.Property(f => f.Id).IsRequired().ValueGeneratedOnAdd();
+            entity.Property(f => f.ForecastRunId).IsRequired();
+            entity.Property(f => f.PrecinctName).IsRequired().HasMaxLength(100);
+            entity.Property(f => f.RiskLevel).IsRequired().HasMaxLength(20);
+            entity.Property(f => f.Trend).IsRequired().HasMaxLength(20);
+
+            entity.HasIndex(f => f.ForecastRunId).HasDatabaseName("IX_SpatialForecastResult_ForecastRunId");
+
+            entity.HasOne(f => f.ForecastRun)
+                .WithMany(f => f.SpatialResults)
+                .HasForeignKey(f => f.ForecastRunId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Configure SeasonalDecompositionResult entity
+        builder.Entity<Entities.SeasonalDecompositionResult>(entity =>
+        {
+            entity.ToTable("SeasonalDecompositionResult");
+
+            entity.HasKey(f => f.Id);
+
+            entity.Property(f => f.Id).IsRequired().ValueGeneratedOnAdd();
+            entity.Property(f => f.ForecastRunId).IsRequired();
+            entity.Property(f => f.PrecinctName).IsRequired().HasMaxLength(100);
+            entity.Property(f => f.CrimeType).IsRequired().HasMaxLength(100);
+            entity.Property(f => f.TrendData).HasMaxLength(5000);
+            entity.Property(f => f.SeasonalData).HasMaxLength(5000);
+            entity.Property(f => f.ResidualData).HasMaxLength(5000);
+
+            entity.HasIndex(f => f.ForecastRunId).HasDatabaseName("IX_SeasonalDecompositionResult_ForecastRunId");
+
+            entity.HasOne(f => f.ForecastRun)
+                .WithMany(f => f.SeasonalResults)
+                .HasForeignKey(f => f.ForecastRunId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

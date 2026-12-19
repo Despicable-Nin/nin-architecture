@@ -101,10 +101,13 @@
 | 4.10 | DeleteForecastRun | DELETE /{id:guid} | **yes** |
 
 ### Completed
-- DTOs: `ForecastRunDto`, `SaveForecastRunCommand`, `SaveForecastSnapshotCommand`, etc. ✅
-- Service: `ForecastRunService` (in-memory CRUD + results storage) ✅
-- Controller: `ForecastRunController` (10 endpoints) ✅
+- DTOs: `ForecastRunDto` (expanded to match Domain shape), `SaveForecastRunCommand`, `SaveForecastSnapshotCommand` ✅
+- Entities: `ForecastRun`, `ForecastResult`, `SpatialForecastResult`, `SeasonalDecompositionResult` in `Entities/` (local EF Core entities) ✅
+- Service: `ForecastRunService` (EF Core — `ApplicationDbContext`) ✅
+- Controller: `ForecastRunController` (10 endpoints, `[ProducesResponseType]`, interface injection) ✅
 - DI registered in `Program.cs` ✅
+- **Persistence:** Replaced 5 static collections (`List<ForecastRunDto>`, `Dictionary<Guid, List<object>>`, etc.) with EF Core SQLite ✅
+- **DbContext:** Added `DbSet<ForecastRun>` + `DbSet<ForecastResult>` + `DbSet<SpatialForecastResult>` + `DbSet<SeasonalDecompositionResult>` + entity configs (PKs, FKs, indexes) ✅
 
 ---
 

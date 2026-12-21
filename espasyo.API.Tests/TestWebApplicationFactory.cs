@@ -37,8 +37,6 @@ public class TestWebApplicationFactory : IDisposable
         using var scope = _webHost.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         dbContext.Database.EnsureCreated();
-
-        _webHost.Start();
     }
 
     public HttpClient CreateClient()

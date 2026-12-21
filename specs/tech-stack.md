@@ -12,8 +12,15 @@
 | Identity | ASP.NET Identity (`Microsoft.AspNetCore.Identity.EntityFrameworkCore` v10.0.0) |
 | Token library | `Microsoft.IdentityModel.Tokens` v8.14.0 |
 | API docs | OpenAPI / Swagger (`Microsoft.AspNetCore.OpenApi` v10.0.0) |
+| Validation | FluentValidation (add direct reference, currently only transitive at v11.11.0) |
 | Testing | xUnit (project: `espasyo.API.Tests`) |
 | Orchestration | Aspire (`nin-architecture.AppHost`, `nin-architecture.ServiceDefaults`) |
+
+**NuGet notes:**
+- EF Core packages at 10.0.0 — update to 10.0.7 when ready (transitive pull already present)
+- `Microsoft.EntityFrameworkCore.SqlServer` kept for dual DB support (runtime-switched via config)
+- `Microsoft.EntityFrameworkCore.Tools` is dev-only; remove from production builds if needed
+- `Microsoft.EntityFrameworkCore.InMemory` used for test fixtures
 
 ## Solution Shape (Clean Architecture — strict)
 
@@ -40,12 +47,15 @@ espasyo.API/
 ├── Services/I<Name>Service.cs           ← Interface (contract)
 ├── Services/<Name>Service.cs            ← Implementation (business logic)
 ├── Models/<Name>Dto.cs                  ← DTOs, commands, responses
+├── Data/                                ← ApplicationDbContext + entities
+│   ├── ApplicationDbContext.cs          ← DbContext + DbSet + OnModelCreating
+│   └── <Entity>.cs                      ← Local EF Core entities
 └── Tests/Services/<Name>ServiceTests.cs ← Unit tests (TDD)
 ```
 
 ### Entity Rule — No Domain References
 
-- **Never reference `espasyo.Domain` from `espasyo.API`.** Create local entities in `espasyo.API/Entities/`.
+- **Never reference `espasyo.Domain` from `espasyo.API`.** Create local entities in `espasyo.API/Data/`.
 - Local entities are simple EF Core classes: public setters for EF, private constructor or factory method.
 - Do not copy domain event logic (`BaseEntity`, `BaseEvent`) — espasyo.API is a standalone API project.
 
@@ -101,6 +111,8 @@ builder.Services.AddScoped<I<Name>Service, <Name>Service>();
 - **DateTimeOffset** for timestamps; `DateTime` only where source requires it.
 - **Nullable reference types enabled** (`<Nullable>enable</Nullable>`).
 - **Implicit usings enabled** (`<ImplicitUsings>enable</ImplicitUsings>`).
+- **DTOs:** Use `record` types with `init` properties for immutable DTOs. Never use mutable classes.
+- **Exception handling:** Define custom exception types per domain (e.g., `NotFoundException`, `ConflictException`, `ValidationException`) — never throw generic `Exception`. Map to appropriate HTTP status codes in controllers.
 
 ## Constraints
 

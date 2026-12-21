@@ -1,166 +1,365 @@
-using System;
-using System.Linq;
-using System.Threading.Tasks;
 using espasyo.API.Models;
 using espasyo.API.Services;
-using Xunit;
 
 namespace espasyo.API.Tests.Services;
 
-public class ForecastRunServiceTests
+public class ForecastRunServiceTests : IDisposable
 {
-    private readonly ForecastRunService _service = new();
-    private static int _counter;
+    private ApplicationDbContext _context = null!;
+    private ForecastRunService _service = null!;
 
-    private static string NewId() => $"run-{Interlocked.Increment(ref _counter)}";
+    public ForecastRunServiceTests()
+    {
+        _context = TestDbContextFactory.Create();
+        _service = new ForecastRunService(_context);
+    }
+
+    public void Dispose()
+    {
+        TestDbContextFactory.Destroy(_context);
+        GC.SuppressFinalize(this);
+    }
+
+    #region CreateAsync
 
     [Fact]
-    public async Task CreateAsync_ReturnsRunWithProvidedName()
+    public async Task CreateAsync_WithValidCommand_ReturnsDto()
     {
         // Arrange
-        var command = new SaveForecastRunCommand("Q1 Forecast", "{}");
+        var command = new SaveForecastRunCommand("Test forecast", "{}");
 
         // Act
-        var run = await _service.CreateAsync(command);
+        var result = await _service.CreateAsync(command);
 
         // Assert
-        Assert.Equal("Q1 Forecast", run.Name);
+        Assert.NotNull(result);
+        Assert.Equal("Test forecast", result.Name);
+        Assert.Equal(6, result.Horizon);
+        Assert.Equal(0.95, result.ConfidenceLevel);
+        Assert.Equal("Linear", result.ModelType);
+        Assert.Equal("system", result.GeneratedById);
+
+        // Verify persisted
+        var entity = await _context.ForecastRuns.FindAsync(result.Id);
+        Assert.NotNull(entity);
     }
 
     [Fact]
-    public async Task CreateAsync_GeneratesNonEmptyId()
+    public async Task CreateAsync_WithNullName_ReturnsEmptyName()
     {
+        // Arrange
+        var command = new SaveForecastRunCommand(null, "{}");
+
         // Act
-        var run = await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
+        var result = await _service.CreateAsync(command);
 
         // Assert
-        Assert.NotEqual(Guid.Empty, run.Id);
+        Assert.Equal(string.Empty, result.Name);
     }
 
+    #endregion
+
+    #region GetAllAsync
+
     [Fact]
-    public async Task CreateAsync_UniqueIdsPerRun()
+    public async Task GetAllAsync_WithNoItems_ReturnsEmpty()
     {
         // Act
-        var a = await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
-        var b = await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
+        var (total, items) = await _service.GetAllAsync(1, 20);
 
         // Assert
-        Assert.NotEqual(a.Id, b.Id);
+        Assert.Equal(0, total);
+        Assert.Empty(items);
     }
 
     [Fact]
-    public async Task GetAllAsync_ReturnsCreatedRuns()
+    public async Task GetAllAsync_WithItems_ReturnsAll()
     {
+        // Arrange
+        await _service.CreateAsync(new SaveForecastRunCommand("Forecast A", "{}"));
+        await _service.CreateAsync(new SaveForecastRunCommand("Forecast B", "{}"));
+        await _service.CreateAsync(new SaveForecastRunCommand("Forecast C", "{}"));
+
         // Act
-        var created = await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
-        var (total, items) = await _service.GetAllAsync(1, 10);
+        var (total, items) = await _service.GetAllAsync(1, 20);
 
         // Assert
-        Assert.Contains(items!, i => i.Id == created.Id);
+        Assert.Equal(3, total);
+        Assert.Equal(3, items.Count());
     }
 
     [Fact]
-    public async Task GetAllAsync_ReturnsPageItemsWithinPageSize()
+    public async Task GetAllAsync_WithPagination_ReturnsCorrectPage()
     {
-        // Arrange: seed 5 runs
-        for (var i = 0; i < 5; i++)
-        {
-            await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
-        }
+        // Arrange — seed 5 forecasts
+        for (int i = 0; i < 5; i++)
+            await _service.CreateAsync(new SaveForecastRunCommand($"F{i}", "{}"));
 
-        // Act
-        var (total, items) = await _service.GetAllAsync(1, 3);
-
-        // Assert - page size is respected regardless of prior state
-        Assert.True(total >= 5, $"expected at least 5 total runs, got {total}");
-        Assert.NotNull(items);
-        Assert.Equal(3, items!.Count());
-    }
-
-    [Fact]
-    public async Task DeleteAsync_KnownId_ReturnsTrue()
-    {
-        // Act
-        var created = await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
-        var deleted = await _service.DeleteAsync(created.Id);
+        // Act — page 1, pageSize 2
+        var (total, items) = await _service.GetAllAsync(1, 2);
 
         // Assert
-        Assert.True(deleted);
+        Assert.Equal(5, total);
+        Assert.Equal(2, items.Count());
     }
 
     [Fact]
-    public async Task DeleteAsync_UnknownId_ReturnsFalse()
+    public async Task GetAllAsync_ReturnsOrderedByRunAtDescending()
     {
+        // Arrange
+        await _service.CreateAsync(new SaveForecastRunCommand("Old", "{}"));
+        await Task.Delay(10);
+        await _service.CreateAsync(new SaveForecastRunCommand("New", "{}"));
+
         // Act
-        var deleted = await _service.DeleteAsync(Guid.NewGuid());
+        var (_, items) = await _service.GetAllAsync(1, 20);
+        var itemNames = items.Select(i => i.Name).ToList();
+
+        // Assert — newest first
+        Assert.Equal("New", itemNames[0]);
+    }
+
+    #endregion
+
+    #region DeleteAsync
+
+    [Fact]
+    public async Task DeleteAsync_WithExistingId_ReturnsTrue()
+    {
+        // Arrange
+        var dto = await _service.CreateAsync(new SaveForecastRunCommand("Delete me", "{}"));
+
+        // Act
+        var result = await _service.DeleteAsync(dto.Id);
 
         // Assert
-        Assert.False(deleted);
+        Assert.True(result);
+        Assert.Null(await _context.ForecastRuns.FindAsync(dto.Id));
     }
 
     [Fact]
-    public async Task GetResultsAsync_UnknownId_ReturnsEmptyList()
+    public async Task DeleteAsync_WithNonExistentId_ReturnsFalse()
     {
         // Act
-        var results = await _service.GetResultsAsync(Guid.NewGuid());
+        var result = await _service.DeleteAsync(Guid.NewGuid());
 
-        // Assert - results are keyed separately from runs, so unknown id yields empty
-        Assert.NotNull(results);
+        // Assert
+        Assert.False(result);
+    }
+
+    #endregion
+
+    #region GetResultsAsync
+
+    [Fact]
+    public async Task GetResultsAsync_WithNoResults_ReturnsEmptyList()
+    {
+        // Arrange
+        var dto = await _service.CreateAsync(new SaveForecastRunCommand("Empty", "{}"));
+
+        // Act
+        var results = await _service.GetResultsAsync(dto.Id);
+
+        // Assert
         Assert.Empty(results);
     }
 
     [Fact]
-    public async Task GetSpatialDataAsync_ReturnsPlaceholder()
+    public async Task GetResultsAsync_WithNonExistentId_ReturnsEmptyList()
+    {
+        // Act
+        var results = await _service.GetResultsAsync(Guid.NewGuid());
+
+        // Assert
+        Assert.Empty(results);
+    }
+
+    #endregion
+
+    #region GetSpatialDataAsync
+
+    [Fact]
+    public async Task GetSpatialDataAsync_WithNonExistentId_ReturnsEmptyData()
     {
         // Act
         var result = await _service.GetSpatialDataAsync(Guid.NewGuid());
 
         // Assert
         Assert.NotNull(result);
+        var dataProp = result.GetType().GetProperty("data");
+        Assert.NotNull(dataProp);
     }
 
     [Fact]
-    public async Task EvaluateAsync_ReturnsResults()
+    public async Task GetSpatialDataAsync_ReturnsMessage()
+    {
+        // Arrange
+        var dto = await _service.CreateAsync(new SaveForecastRunCommand("Spatial", "{}"));
+
+        // Act
+        var result = await _service.GetSpatialDataAsync(dto.Id);
+
+        // Assert
+        var message = result.GetType().GetProperty("message")?.GetValue(result)?.ToString();
+        Assert.Equal("Spatial data retrieved", message);
+    }
+
+    #endregion
+
+    #region GetTimeOfDayDataAsync
+
+    [Fact]
+    public async Task GetTimeOfDayDataAsync_WithNonExistentId_ThrowsKeyNotFound()
+    {
+        // Act & Assert
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            _service.GetTimeOfDayDataAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task GetTimeOfDayDataAsync_WithExistingId_ReturnsPlaceholder()
+    {
+        // Arrange
+        var dto = await _service.CreateAsync(new SaveForecastRunCommand("TOD", "{}"));
+
+        // Act
+        var result = await _service.GetTimeOfDayDataAsync(dto.Id);
+
+        // Assert
+        var message = result.GetType().GetProperty("message")?.GetValue(result)?.ToString();
+        Assert.Contains("placeholder", message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    #endregion
+
+    #region GetRiskPeriodsAsync
+
+    [Fact]
+    public async Task GetRiskPeriodsAsync_WithNoResults_ReturnsEmptyList()
+    {
+        // Arrange
+        var dto = await _service.CreateAsync(new SaveForecastRunCommand("Risks", "{}"));
+
+        // Act
+        var results = await _service.GetRiskPeriodsAsync(dto.Id);
+
+        // Assert
+        Assert.Empty(results);
+    }
+
+    [Fact]
+    public async Task GetRiskPeriodsAsync_WithNonExistentId_ReturnsEmptyList()
     {
         // Act
-        var result = await _service.EvaluateAsync(Guid.NewGuid());
+        var results = await _service.GetRiskPeriodsAsync(Guid.NewGuid());
+
+        // Assert
+        Assert.Empty(results);
+    }
+
+    #endregion
+
+    #region GetHistoricalDataAsync
+
+    [Fact]
+    public async Task GetHistoricalDataAsync_WithNonExistentId_ThrowsKeyNotFound()
+    {
+        // Act & Assert
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            _service.GetHistoricalDataAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task GetHistoricalDataAsync_WithExistingId_ReturnsPlaceholder()
+    {
+        // Arrange
+        var dto = await _service.CreateAsync(new SaveForecastRunCommand("Hist", "{}"));
+
+        // Act
+        var result = await _service.GetHistoricalDataAsync(dto.Id);
+
+        // Assert
+        var message = result.GetType().GetProperty("message")?.GetValue(result)?.ToString();
+        Assert.Contains("placeholder", message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    #endregion
+
+    #region EvaluateAsync
+
+    [Fact]
+    public async Task EvaluateAsync_WithNonExistentId_ThrowsArgumentException()
+    {
+        // Act & Assert
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.EvaluateAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_WithExistingId_ReturnsEvaluationResult()
+    {
+        // Arrange
+        var dto = await _service.CreateAsync(new SaveForecastRunCommand("Eval", "{}"));
+
+        // Act
+        var result = await _service.EvaluateAsync(dto.Id);
 
         // Assert
         Assert.NotNull(result);
+        var accuracy = result.GetType().GetProperty("accuracy")?.GetValue(result) as double?;
+        Assert.Equal(0.92, accuracy);
     }
 
-    [Fact]
-    public async Task GetTimeOfDayDataAsync_UnknownId_ThrowsKeyNotFoundException()
-    {
-        // Act & Assert - time-of-day data requires a result entry keyed by run id
-        await Assert.ThrowsAsync<KeyNotFoundException>(
-            () => _service.GetTimeOfDayDataAsync(Guid.NewGuid()));
-    }
+    #endregion
+
+    #region SaveSnapshotAsync
 
     [Fact]
-    public async Task GetHistoricalDataAsync_UnknownId_ThrowsKeyNotFoundException()
+    public async Task SaveSnapshotAsync_WithExistingId_ReturnsDto()
     {
-        // Act & Assert
-        await Assert.ThrowsAsync<KeyNotFoundException>(
-            () => _service.GetHistoricalDataAsync(Guid.NewGuid()));
-    }
+        // Arrange
+        var dto = await _service.CreateAsync(new SaveForecastRunCommand("Snapshot", "{}"));
+        var command = new SaveForecastSnapshotCommand(dto.Id, "snapshot data");
 
-    [Fact]
-    public async Task GetRiskPeriodsAsync_UnknownId_ReturnsEmptyList()
-    {
         // Act
-        var result = await _service.GetRiskPeriodsAsync(Guid.NewGuid());
+        var result = await _service.SaveSnapshotAsync(command);
 
         // Assert
         Assert.NotNull(result);
-        Assert.Empty(result);
+        Assert.Equal(dto.Id, result.Id);
     }
 
     [Fact]
-    public async Task SaveSnapshotAsync_UnknownId_ThrowsArgumentException()
+    public async Task SaveSnapshotAsync_WithNonExistentId_ThrowsArgumentException()
     {
+        // Arrange
+        var command = new SaveForecastSnapshotCommand(Guid.NewGuid(), "snapshot data");
+
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentException>(
-            () => _service.SaveSnapshotAsync(new SaveForecastSnapshotCommand(Guid.NewGuid(), "data")));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.SaveSnapshotAsync(command));
     }
+
+    #endregion
+
+    #region Clear
+
+    [Fact]
+    public async Task Clear_RemovesAllEntities()
+    {
+        // Arrange
+        await _service.CreateAsync(new SaveForecastRunCommand("Clear me 1", "{}"));
+        await _service.CreateAsync(new SaveForecastRunCommand("Clear me 2", "{}"));
+
+        // Act
+        _service.Clear();
+
+        // Assert
+        Assert.Equal(0, await _context.ForecastRuns.LongCountAsync());
+        Assert.Equal(0, await _context.ForecastResults.LongCountAsync());
+        Assert.Equal(0, await _context.SpatialForecastResults.LongCountAsync());
+        Assert.Equal(0, await _context.SeasonalDecompositionResults.LongCountAsync());
+    }
+
+    #endregion
 }

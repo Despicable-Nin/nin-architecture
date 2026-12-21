@@ -4,11 +4,12 @@
 
 | # | Component | File | Status |
 |---|-----------|------|--------|
-| I.1 | NuGet packages | `espasyo.API.csproj` | ✅ Added (`Identity.EntityFrameworkCore`, `EFCore.Sqlite`, `EFCore.Tools`) |
-| I.2 | Connection string + JWT config | `appsettings.json` | ✅ Added (`ConnectionStrings:DefaultConnection`, `JwtSettings`) |
+| I.1 | NuGet packages | `espasyo.API.csproj` | ✅ Added (`Identity.EntityFrameworkCore`, `EFCore.Sqlite`, `EFCore.SqlServer`, `EFCore.Tools`) |
+| I.2 | Connection string + JWT config | `appsettings.json` | ✅ Added (`ConnectionStrings:DefaultConnection`, `JwtSettings`, `DatabaseProvider`) |
 | I.3 | Identity DbContext | `Data/ApplicationDbContext.cs` | ✅ New — extends `IdentityDbContext<IdentityUser>`, SQLite provider |
 | I.4 | DI registration | `Program.cs` | ✅ EF Core + Identity + JWT auth middleware + admin seeding |
 | I.5 | Admin user seeding | `Program.cs` (startup) | ✅ Creates Admin role + `admin@example.com` / `Admin@123` |
+| I.6 | Dual DB support | `Program.cs` | ✅ Conditional DbContext registration based on `DatabaseProvider` config key |
 
 ### Completed
 - **DbContext:** `ApplicationDbContext` extends `IdentityDbContext<IdentityUser>` with SQLite, mirrors Identity table key configuration from Infrastructure layer
@@ -16,6 +17,7 @@
 - **JWT auth:** `AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer()` with config-driven issuer/audience/secret
 - **Admin seeding:** Startup creates Admin role + admin user (same pattern as espasyo.WebAPI)
 - **Self-contained:** No reference to espasyo.WebAPI or espasyo.Infrastructure
+- **Dual DB:** `DatabaseProvider` config key switches between SQLite and SQL Server at runtime — mirrors espasyo.WebAPI pattern
 
 ---
 

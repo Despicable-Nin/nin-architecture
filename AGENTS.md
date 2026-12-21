@@ -276,11 +276,32 @@ Frontend types mirror these DTOs by hand — **any DTO/endpoint change requires 
 - **PrecinctMetadata separate:** ManpowerService's `_precincts` dictionary stores metadata distinct from the Precinct entity (population, area, coordinates). Stored in its own table.
 
 ### Remaining work (unchanged from prior hand-off)
-1. Wire up EF Core + SQL Server connection in espasyo.API
+1. Wire up EF Core + SQL Server connection in espasyo.API — **✅ DONE** (dual DB support via `DatabaseProvider` config key)
 2. Enable JWT auth middleware and `[Authorize]` on endpoints
-3. All in-memory services now migrated — only Geocoding mock remains
-4. Frontend type sync for all migrated DTOs
-5. Integration testing against Swagger UI
+3. Frontend type sync for all migrated DTOs
+4. Integration testing against Swagger UI
+
+## Session Hand-off: Dual DB Support + Remaining Tasks (2026-12-19)
+
+**Status:** EF Core dual DB support wired up. Build passes — 0 errors.
+
+### What was changed
+| # | File | Change |
+|---|------|--------|
+| 1 | `appsettings.json` | Added `DatabaseProvider: "Sqlite"` config key + `SqliteConnection` string alongside existing `DefaultConnection` (SQL Server) |
+| 2 | `espasyo.API.csproj` | Added `Microsoft.EntityFrameworkCore.SqlServer` v10.0.0 package reference |
+| 3 | `Program.cs` | Conditional DbContext registration: reads `DatabaseProvider` config, uses SQLite or SQL Server accordingly — mirrors espasyo.WebAPI pattern |
+
+### Key design decisions
+- **Runtime switching:** `DatabaseProvider` config key (default "Sqlite") determines which connection string and provider to use at startup
+- **Default is SQLite:** For local development, set `"DatabaseProvider": "Sqlite"` in appsettings.json or appsettings.Development.json
+- **SQL Server ready:** Set `"DatabaseProvider": "SqlServer"` + update `DefaultConnection` string for production
+
+### Remaining work (unchanged from prior hand-off)
+1. Wire up EF Core + SQL Server connection in espasyo.API — ✅ DONE
+2. Enable JWT auth middleware and `[Authorize]` on endpoints
+3. Frontend type sync for all migrated DTOs
+4. Integration testing against Swagger UI
 
 ## Constraints (enforced)
 

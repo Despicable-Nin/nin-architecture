@@ -19,9 +19,18 @@ All 9 controllers migrated from in-memory storage to EF Core SQLite.
 
 ## Phase 2 — Integration Testing
 
+### Completed (on `feat/integration-testing` branch)
+
+| Item | Status |
+|------|--------|
+| Test infrastructure (`TestWebApplicationFactory`, `IntegrationTestBase`, `TestDbContextFactory`) | ✅ |
+| Service unit tests (Incident, ForecastRun, Manpower, Precincts, Street, Geocode, ForecastPreferences, AnalysisRun, UserService, JwtTokenService) | ✅ |
+| Controller tests (Incident, ForecastRun, Manpower, Precincts, Street, Geocoding, ForecastPreferences, AnalysisRun, UserController) | ✅ |
+
+### Remaining
+
 - [ ] Write integration tests for all 48 endpoints against Swagger/OpenAPI spec
 - [ ] Cover happy path + error paths (invalid input, not found, unauthorized)
-- [ ] Add service-level unit tests for Incident, ForecastRun, Manpower, and remaining services (currently only UserService/JwtTokenService have tests)
 - [ ] Target: 100% endpoint coverage
 
 ## Phase 3 — Auth Enforcement

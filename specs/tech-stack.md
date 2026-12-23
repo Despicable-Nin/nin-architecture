@@ -47,17 +47,19 @@ espasyo.API/
 ├── Services/I<Name>Service.cs           ← Interface (contract)
 ├── Services/<Name>Service.cs            ← Implementation (business logic)
 ├── Models/<Name>Dto.cs                  ← DTOs, commands, responses
-├── Data/                                ← ApplicationDbContext + entities
-│   ├── ApplicationDbContext.cs          ← DbContext + DbSet + OnModelCreating
+├── Entities/                            ← Local EF Core entities (discovery phase)
 │   └── <Entity>.cs                      ← Local EF Core entities
+├── Data/                                ← ApplicationDbContext only
+│   └── ApplicationDbContext.cs          ← DbContext + DbSet + OnModelCreating
 └── Tests/Services/<Name>ServiceTests.cs ← Unit tests (TDD)
 ```
 
 ### Entity Rule — No Domain References
 
-- **Never reference `espasyo.Domain` from `espasyo.API`.** Create local entities in `espasyo.API/Data/`.
+- **Never reference `espasyo.Domain` from `espasyo.API`.** Create local entities in `espasyo.API/Entities/`.
 - Local entities are simple EF Core classes: public setters for EF, private constructor or factory method.
 - Do not copy domain event logic (`BaseEntity`, `BaseEvent`) — espasyo.API is a standalone API project.
+- **Lifecycle note:** This exception applies during the discovery/migration phase (espasyo.API as a parallel API). Once espasyo.WebAPI is fully decommissioned and espasyo.API becomes the production API, entities should be evaluated for promotion to `espasyo.Domain` or `espasyo.Infrastructure` per Clean Architecture rules.
 
 ### DTO Rule — Extract to Models/
 

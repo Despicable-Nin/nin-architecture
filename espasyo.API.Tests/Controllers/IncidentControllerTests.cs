@@ -1,7 +1,9 @@
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using espasyo.API.Data;
 using espasyo.API.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace espasyo.API.Tests.Controllers;
 
@@ -68,7 +70,7 @@ public class IncidentControllerTests : IntegrationTestBase
     {
         // Arrange
         var context = _factory.CreateContext();
-        var incidentId = (await context.Incidents.FirstAsync()).Id;
+        var incidentId = (await context.Incidents.FirstAsync<Entities.Incident>()).Id;
 
         // Act
         var response = await GetAsync($"{BaseUrl}/{incidentId}");
@@ -301,7 +303,7 @@ public class IncidentControllerTests : IntegrationTestBase
         // Arrange - send an invalid body that won't bind properly
 
         // Act
-        var response = await PostJsonAsync($"{BaseUrl}/forecast/statistical", null!);
+        var response = await PostJsonAsync<object>($"{BaseUrl}/forecast/statistical", null!);
 
         // Assert
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);

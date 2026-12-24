@@ -1,11 +1,32 @@
 using espasyo.API.Data;
+using espasyo.API.Entities;
 using espasyo.API.Models;
 using espasyo.API.Services;
+using Microsoft.EntityFrameworkCore;
 
 namespace espasyo.API.Tests.Services;
 
 public class ForecastRunServiceTests
 {
+    private static async Task<List<(Guid Id, string Name)>> SeedForecastRuns(ApplicationDbContext context, int count)
+    {
+        var results = new List<(Guid Id, string Name)>();
+        for (var i = 0; i < count; i++)
+        {
+            var entity = new ForecastRun(
+                precinctId: Guid.Empty,
+                precinctName: "Unknown",
+                horizon: 6,
+                confidenceLevel: 0.95,
+                modelType: "Linear",
+                generatedById: "system",
+                name: $"Seed test {i}");
+            context.ForecastRuns.Add(entity);
+            await context.SaveChangesAsync();
+            results.Add((entity.Id, entity.Name));
+        }
+        return results;
+    }
     [Fact]
     public async Task CreateAsync_ShouldPersistAndReturnDto()
     {
@@ -63,14 +84,14 @@ public class ForecastRunServiceTests
         var context = TestDbContextFactory.Create();
         await SeedForecastRuns(context, 3);
         var service = new ForecastRunService(context);
-        var firstId = (await context.ForecastRuns.FirstAsync()).Id;
+        var firstId = (await context.ForecastRuns.FirstAsync<ForecastRun>()).Id;
 
         // Act
         var result = await service.DeleteAsync(firstId);
 
         // Assert
         Assert.True(result);
-        Assert.False(await context.ForecastRuns.AnyAsync(f => f.Id == firstId));
+        Assert.False(await context.ForecastRuns.AnyAsync<ForecastRun>(f => f.Id == firstId));
     }
 
     [Fact]
@@ -109,8 +130,8 @@ public class ForecastRunServiceTests
         var context = TestDbContextFactory.Create();
         var runId = (await SeedForecastRuns(context, 1)).First().Id;
         await context.ForecastResults.AddRangeAsync(
-            new ForecastRun.ForecastResult { ForecastRunId = runId, CrimeType = "Theft", Month = 1, Year = 2026, PredictedValue = 100, LowerBound = 80, UpperBound = 120, Confidence = 0.95, RiskLevel = "High", Trend = "Up" },
-            new ForecastRun.ForecastResult { ForecastRunId = runId, CrimeType = "Assault", Month = 2, Year = 2026, PredictedValue = 75, LowerBound = 60, UpperBound = 90, Confidence = 0.9, RiskLevel = "Medium", Trend = "Down" });
+            new Entities.ForecastResult(runId, "Test", "Theft", 1, 1, 2026, 100, 80, 120, 0.95, "High", "Up"),
+            new Entities.ForecastResult(runId, "Test", "Assault", 1, 2, 2026, 75, 60, 90, 0.9, "Medium", "Down"));
         await context.SaveChangesAsync();
         var service = new ForecastRunService(context);
 
@@ -128,7 +149,7 @@ public class ForecastRunServiceTests
         var context = TestDbContextFactory.Create();
         var runId = (await SeedForecastRuns(context, 1)).First().Id;
         await context.SpatialForecastResults.AddAsync(
-            new ForecastRun.SpatialForecastResult { ForecastRunId = runId, PrecinctName = "Test", ClusterId = 1, Latitude = 14.5, Longitude = 121.0, Month = 1, Year = 2026, PredictedValue = 50, LowerBound = 40, UpperBound = 60, Confidence = 0.95, RiskLevel = "Medium", Trend = "Stable" });
+            new Entities.SpatialForecastResult(runId, "Test", 1, 14.5, 121.0, 1, 2026, 50, 40, 60, 0.95, "Medium", "Stable"));
         await context.SaveChangesAsync();
         var service = new ForecastRunService(context);
 

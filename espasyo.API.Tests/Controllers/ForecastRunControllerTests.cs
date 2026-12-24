@@ -64,8 +64,19 @@ public class ForecastRunControllerTests : IntegrationTestBase
     {
         var runId = (await SeedForecastRunAndGetId(_factory.CreateContext())).Id;
         using var context = _factory.CreateContext();
-        context.ForecastResults.Add(new Entities.ForecastResult
-            { ForecastRunId = runId, CrimeType = "Theft", Month = 1, Year = 2026, PredictedValue = 100, LowerBound = 80, UpperBound = 120, Confidence = 0.95, RiskLevel = "High", Trend = "Up" });
+        context.ForecastResults.Add(new Entities.ForecastResult(
+            forecastRunId: runId,
+            precinctName: "Test",
+            crimeType: "Theft",
+            clusterId: 1,
+            month: 1,
+            year: 2026,
+            predictedValue: 100,
+            lowerBound: 80,
+            upperBound: 120,
+            confidence: 0.95,
+            riskLevel: "High",
+            trend: "Up"));
         await context.SaveChangesAsync();
         var response = await GetAsync($"{BaseUrl}/{runId}/results");
         Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);

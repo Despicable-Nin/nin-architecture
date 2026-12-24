@@ -2,14 +2,19 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using espasyo.API.Data;
 using espasyo.API.Services;
+using Microsoft.Extensions.Hosting;
+using Moq;
 using Xunit;
 
 namespace espasyo.API.Tests.Services;
 
 public class PrecinctsServiceTests
 {
-    private readonly PrecinctsService _service = new();
+    private static ApplicationDbContext _context = TestDbContextFactory.Create();
+    private static readonly Mock<IHostEnvironment> _hostEnvMock = new();
+    private readonly PrecinctsService _service = new(_context, _hostEnvMock.Object);
 
     [Fact]
     public async Task GetAllPrecinctStreetsAsync_ReturnsAllPrecincts()

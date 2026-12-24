@@ -1,68 +1,43 @@
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using espasyo.API.Data;
 
 namespace espasyo.API.Tests;
 
-public class TestWebApplicationFactory : IDisposable
+public class TestWebApplicationFactory : WebApplicationFactory<Program>, IDisposable
 {
-    private readonly WebApplication _webHost;
-    private readonly IServiceScopeFactory _scopeFactory;
-
-    public TestWebApplicationFactory()
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        var builder = WebApplication.CreateBuilder();
+        // Set environment variables BEFORE the app reads config
+        builder.UseSetting("DatabaseProvider", "Test");
 
-        // Override database config before services are built
-        builder.Configuration["DatabaseProvider"] = "Sqlite";
-        builder.Configuration["ConnectionStrings:SqliteConnection"] = "Data Source=:memory:";
-
-        // Remove existing DbContext registration if any
-        var descriptor = builder.Services.SingleOrDefault(
-            d => d.ServiceType == typeof(DbContextOptions<ApplicationDbContext>));
-        if (descriptor != null)
-            builder.Services.Remove(descriptor);
-
-        // Register in-memory database for testing
-        builder.Services.AddDbContext<ApplicationDbContext>(options =>
+        builder.ConfigureServices(services =>
         {
-            options.UseInMemoryDatabase("EspasyoTestDb");
+            // Remove ALL existing DbContextOptions registrations
+            var descriptors = services
+                .Where(d => d.ServiceType == typeof(DbContextOptions<ApplicationDbContext>))
+                .ToList();
+            foreach (var descriptor in descriptors)
+            {
+                services.Remove(descriptor);
+            }
+
+            // Register SQLite in-memory database
+            services.AddDbContext<ApplicationDbContext>(options =>
+            {
+                options.UseSqlite("Data Source=:memory:");
+            });
         });
-
-        _webHost = builder.Build();
-        _scopeFactory = _webHost.Services.GetRequiredService<IServiceScopeFactory>();
-
-        // Ensure database is created
-        using var scope = _webHost.Services.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        dbContext.Database.EnsureCreated();
-    }
-
-    public HttpClient CreateClient()
-    {
-        return new HttpClient
-        {
-            BaseAddress = new Uri("https://localhost:5041/")
-        };
     }
 
     public ApplicationDbContext CreateContext()
     {
-        var scope = _scopeFactory.CreateScope();
-        return scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    }
-
-    public void Dispose()
-    {
-        try
-        {
-            _webHost.StopAsync().Wait();
-        }
-        catch
-        {
-            // Ignore disposal errors
-        }
-        GC.SuppressFinalize(this);
+        var scope = Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        // Ensure tables exist (no migrations in test mode)
+        context.Database.EnsureCreated();
+        return context;
     }
 }

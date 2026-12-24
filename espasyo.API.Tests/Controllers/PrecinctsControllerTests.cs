@@ -5,18 +5,30 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using espasyo.API.Controllers;
+using espasyo.API.Data;
 using espasyo.API.Models;
 using espasyo.API.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.Extensions.Hosting;
+using Moq;
 using Xunit;
 
 namespace espasyo.API.Tests.Controllers;
 
 public class PrecinctsControllerTests
 {
-    private readonly PrecinctsController _controller = new(new PrecinctsService());
+    private static ApplicationDbContext _context = TestDbContextFactory.Create();
+    private static readonly Mock<IHostEnvironment> _hostEnvMock = new();
+    private readonly PrecinctsService _service;
+    private readonly PrecinctsController _controller;
+
+    public PrecinctsControllerTests()
+    {
+        _service = new(_context, _hostEnvMock.Object);
+        _controller = new(_service);
+    }
 
     [Fact]
     public async Task GetAllPrecinctStreets_ReturnsOk()

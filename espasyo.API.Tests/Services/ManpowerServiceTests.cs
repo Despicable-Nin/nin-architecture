@@ -305,4 +305,34 @@ public class ManpowerServiceTests
         Assert.Equal(1, created);
         Assert.Equal(0, updated);
     }
+
+    private static async Task<(Guid Id, Guid PrecinctId)> SeedManpowerAndGetId(ApplicationDbContext context)
+    {
+        var entity = new Entities.Manpower(Guid.NewGuid(), 0, 10);
+        context.Manpowers.Add(entity);
+        await context.SaveChangesAsync();
+        return (entity.Id, entity.PrecinctId);
+    }
+
+    private static async Task<List<(Guid Id, Guid PrecinctId, int Shift)>> SeedManpower(ApplicationDbContext context, int count)
+    {
+        var results = new List<(Guid Id, Guid PrecinctId, int Shift)>();
+        for (var i = 0; i < count; i++)
+        {
+            var entity = new Entities.Manpower(Guid.NewGuid(), i, 10);
+            context.Manpowers.Add(entity);
+            await context.SaveChangesAsync();
+            results.Add((entity.Id, entity.PrecinctId, entity.Shift));
+        }
+        return results;
+    }
+
+    private static async Task SeedManpowerByPrecinct(ApplicationDbContext context, Guid precinctId, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            context.Manpowers.Add(new Entities.Manpower(precinctId, i, 10));
+        }
+        await context.SaveChangesAsync();
+    }
 }

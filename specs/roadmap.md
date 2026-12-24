@@ -33,7 +33,9 @@ All 9 controllers migrated from in-memory storage to EF Core SQLite.
 - [ ] Cover happy path + error paths (invalid input, not found, unauthorized)
 - [ ] Target: 100% endpoint coverage
 
-## Phase 3 — Auth Enforcement
+**Blocker:** `ApplicationDbContext.OnModelCreating` has an incompatible FK relationship — `Incident.PrecinctId` (Guid) cannot target `Precinct.Code` (string). All tests using `TestDbContextFactory.Create()` fail at model validation. See `specs/backlog/integration-testing-build-failures.md`.
+
+## Phase 7 — EF Core Model Validation Fix
 
 - [ ] Enable JWT auth middleware on all business endpoints
 - [ ] Add `[Authorize]` to controllers that need it (match espasyo.WebAPI source)

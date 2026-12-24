@@ -96,6 +96,7 @@ public class IncidentService(ApplicationDbContext context) : IIncidentService
     public async Task ClearAsync()
     {
         context.Incidents.RemoveRange(context.Incidents);
+        await context.SaveChangesAsync();
     }
 
     public Task<object> GenerateStatisticalForecastAsync(StatisticalForecastRequest request)

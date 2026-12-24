@@ -36,6 +36,9 @@ public class PrecinctsService(ApplicationDbContext context, IHostEnvironment env
 
     private string GetStreetsDirectory()
     {
+        if (string.IsNullOrEmpty(environment.ContentRootPath))
+            return null;
+
         var path = Path.Combine(environment.ContentRootPath, "Data", "Streets");
         if (!Directory.Exists(path))
         {

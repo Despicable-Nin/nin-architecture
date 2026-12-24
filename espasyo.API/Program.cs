@@ -12,21 +12,24 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 
-// Register EF Core DbContext with configured provider
+// Register EF Core DbContext with configured provider (skip in test mode)
 var databaseProvider = builder.Configuration["DatabaseProvider"] ?? "Sqlite";
-var connectionString = databaseProvider.ToLower() == "sqlite"
-    ? builder.Configuration.GetConnectionString("SqliteConnection")
-        ?? throw new InvalidOperationException("Connection string 'SqliteConnection' not found.")
-    : builder.Configuration.GetConnectionString("DefaultConnection")
-        ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
-
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
+if (databaseProvider != "Test")
 {
-    if (databaseProvider.ToLower() == "sqlite")
-        options.UseSqlite(connectionString);
-    else
-        options.UseSqlServer(connectionString);
-});
+    var connectionString = databaseProvider.ToLower() == "sqlite"
+        ? builder.Configuration.GetConnectionString("SqliteConnection")
+            ?? throw new InvalidOperationException("Connection string 'SqliteConnection' not found.")
+        : builder.Configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+
+    builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    {
+        if (databaseProvider.ToLower() == "sqlite")
+            options.UseSqlite(connectionString);
+        else
+            options.UseSqlServer(connectionString);
+    });
+}
 
 // Register ASP.NET Identity
 builder.Services.AddIdentity<IdentityUser, IdentityRole>()

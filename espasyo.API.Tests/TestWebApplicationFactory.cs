@@ -10,12 +10,10 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IDispos
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        // Set environment variables BEFORE the app reads config
         builder.UseSetting("DatabaseProvider", "Test");
 
         builder.ConfigureServices(services =>
         {
-            // Remove ALL existing DbContextOptions registrations
             var descriptors = services
                 .Where(d => d.ServiceType == typeof(DbContextOptions<ApplicationDbContext>))
                 .ToList();
@@ -24,10 +22,10 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IDispos
                 services.Remove(descriptor);
             }
 
-            // Register SQLite in-memory database
+            // Use EF Core InMemory — designed for integration testing, supports all LINQ
             services.AddDbContext<ApplicationDbContext>(options =>
             {
-                options.UseSqlite("Data Source=:memory:");
+                options.UseInMemoryDatabase("EspasyoTestDb");
             });
         });
     }
@@ -36,7 +34,6 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>, IDispos
     {
         var scope = Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        // Ensure tables exist (no migrations in test mode)
         context.Database.EnsureCreated();
         return context;
     }

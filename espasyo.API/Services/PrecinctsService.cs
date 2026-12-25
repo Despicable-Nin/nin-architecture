@@ -108,9 +108,10 @@ public class PrecinctsService(ApplicationDbContext context, IHostEnvironment env
         await SeedFromJsonFilesAsync();
 
         // Enrich with street counts and names
-        var streetsByPrecinct = await context.Streets
+        var streets = await context.Streets.ToListAsync();
+        var streetsByPrecinct = streets
             .GroupBy(s => s.PrecinctCode)
-            .ToDictionaryAsync(
+            .ToDictionary(
                 g => g.Key,
                 g => g.OrderBy(s => s.Name).Select(s => s.Name).ToList()
             );

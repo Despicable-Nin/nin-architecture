@@ -26,6 +26,40 @@ public class PrecinctsControllerTests
 
     public PrecinctsControllerTests()
     {
+        // Clear any tracked precincts and seed fresh data
+        _context.Precincts.RemoveRange(_context.Precincts);
+        _context.SaveChanges();
+
+        var precincts = new[]
+        {
+            ("ALB", "Alabang"), ("AAL", "Ayala Alabang"), ("SUC", "Sucat"),
+            ("POB", "Poblacion"), ("PUT", "Putatan"), ("TUN", "Tunasan"),
+            ("CUP", "Cupang"), ("BAY", "Bayanan"), ("BUL", "Buli")
+        };
+        foreach (var (code, name) in precincts)
+        {
+            _context.Precincts.Add(new espasyo.API.Entities.Precinct(code, name));
+        }
+
+        var streets = new[]
+        {
+            ("ALB", "Street A1"), ("ALB", "Street A2"), ("ALB", "Street A3"),
+            ("TUN", "Street T1"), ("TUN", "Street T2"),
+            ("AAL", "Street Y1"), ("AAL", "Street Y2"), ("AAL", "Street Y3"),
+            ("SUC", "Street S1"), ("SUC", "Street S2"), ("SUC", "Street S3"),
+            ("POB", "Street P1"), ("POB", "Street P2"),
+            ("PUT", "Street U1"), ("PUT", "Street U2"),
+            ("CUP", "Street C1"),
+            ("BAY", "Street B1"), ("BAY", "Street B2"),
+            ("BUL", "Street L1"), ("BUL", "Street L2")
+        };
+        foreach (var (code, street) in streets)
+        {
+            _context.Streets.Add(new espasyo.API.Entities.Street(code, street));
+        }
+
+        _context.SaveChanges();
+
         _service = new(_context, _hostEnvMock.Object);
         _controller = new(_service);
     }

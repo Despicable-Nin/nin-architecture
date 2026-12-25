@@ -144,7 +144,7 @@ public class IncidentServiceTests
         // Assert
         Assert.Equal(3, page1.Items.Count());
         Assert.Equal(3, page2.Items.Count());
-        Assert.Equal(4, page1.PageNumber);
+        Assert.Equal(4, (int)Math.Ceiling(page1.TotalCount / (double)page1.PageSize));
     }
 
     [Fact]

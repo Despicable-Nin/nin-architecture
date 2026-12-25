@@ -8,6 +8,9 @@ public class ForecastRunService(ApplicationDbContext context) : IForecastRunServ
 {
     public async Task<ForecastRunDto> CreateAsync(SaveForecastRunCommand command)
     {
+        if (string.IsNullOrWhiteSpace(command.Name))
+            throw new ArgumentException("Forecast run name is required");
+
         var entity = new Entities.ForecastRun(
             precinctId: Guid.Empty,
             precinctName: "Unknown",
@@ -15,7 +18,7 @@ public class ForecastRunService(ApplicationDbContext context) : IForecastRunServ
             confidenceLevel: 0.95,
             modelType: "Linear",
             generatedById: "system",
-            name: command.Name ?? string.Empty);
+            name: command.Name);
 
         context.ForecastRuns.Add(entity);
         await context.SaveChangesAsync();

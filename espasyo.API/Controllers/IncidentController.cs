@@ -16,8 +16,15 @@ public class IncidentController(IIncidentService incidentService) : ControllerBa
         if (!ModelState.IsValid)
             return BadRequest(ModelState);
 
-        var id = await incidentService.CreateAsync(incident);
-        return Created("api/incident", new { Id = id });
+        try
+        {
+            var id = await incidentService.CreateAsync(incident);
+            return Created("api/incident", new { Id = id });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 
     [HttpPost("bulk")]
@@ -28,8 +35,15 @@ public class IncidentController(IIncidentService incidentService) : ControllerBa
         if (!ModelState.IsValid)
             return BadRequest(ModelState);
 
-        var result = await incidentService.BulkCreateAsync(command);
-        return Ok(new { CreatedCount = result.CreatedCount });
+        try
+        {
+            var result = await incidentService.BulkCreateAsync(command);
+            return Ok(new { CreatedCount = result.CreatedCount });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 
     [HttpGet]

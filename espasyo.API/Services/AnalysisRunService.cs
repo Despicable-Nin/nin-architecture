@@ -58,6 +58,7 @@ public class AnalysisRunService(ApplicationDbContext context) : IAnalysisRunServ
     public void Clear()
     {
         context.AnalysisRuns.RemoveRange(context.AnalysisRuns);
+        context.SaveChanges();
     }
 
     private static AnalysisRunDto MapToDto(Entities.AnalysisRun entity) =>

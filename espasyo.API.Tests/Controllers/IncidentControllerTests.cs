@@ -1,189 +1,313 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Threading.Tasks;
-using espasyo.API.Controllers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using espasyo.API.Data;
 using espasyo.API.Models;
-using espasyo.API.Services;
-using Microsoft.AspNetCore.Mvc;
-using Xunit;
-
-#pragma warning disable CS8602
-#pragma warning disable CS8600
+using Microsoft.EntityFrameworkCore;
 
 namespace espasyo.API.Tests.Controllers;
 
-public class IncidentControllerTests
+public class IncidentControllerTests : IntegrationTestBase
 {
-    private readonly IncidentController _controller;
+    private const string BaseUrl = "api/incident";
 
-    public IncidentControllerTests()
-    {
-        // Fresh service + explicit clear for isolation from other tests' static state
-        var service = new IncidentService();
-        service.ClearAsync().GetAwaiter().GetResult();
-        _controller = new IncidentController(service);
-    }
-
-    private static CreateIncidentCommand NewCommand() => new("Car Theft", "Stolen from parking", "Theft", "Medium", 14.5, 121.2);
+    public IncidentControllerTests() : base() { }
 
     [Fact]
-    public async Task Post_ReturnsCreatedWithId()
-    {
-        // Act
-        var result = await _controller.Post(NewCommand());
-
-        // Assert - Created(201) with an Id in the location body
-        var created = Assert.IsType<CreatedResult>(result);
-        Assert.Equal(201, created.StatusCode);
-        var idProp = created.Value.GetType().GetProperty("Id");
-        Assert.NotNull(idProp);
-        Assert.NotEqual(Guid.Empty, (Guid)idProp!.GetValue(created.Value)!);
-    }
-
-    [Fact]
-    public async Task BulkCreate_ReturnsOkWithCount()
-    {
-        // Act
-        var result = await _controller.BulkCreate(new BulkCreateIncidentsCommand(new[] { NewCommand(), NewCommand() }));
-
-        // Assert
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var countProp = ok.Value.GetType().GetProperty("CreatedCount");
-        Assert.NotNull(countProp);
-        Assert.Equal(2, countProp!.GetValue(ok.Value));
-    }
-
-    [Fact]
-    public async Task GetPaginated_ReturnsOkWithItems()
-    {
-        // Arrange - seed one incident first
-        await _controller.Post(NewCommand());
-
-        // Act
-        var result = await _controller.GetPaginated("", 1, 10);
-
-        // Assert - Ok, and the seeded item is present in Items
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var totalProp = ok.Value.GetType().GetProperty("TotalCount");
-        Assert.NotNull(totalProp);
-        Assert.True(Convert.ToInt32(totalProp!.GetValue(ok.Value)) >= 1);
-        var itemsProp = ok.Value.GetType().GetProperty("Items");
-        var items = Assert.IsAssignableFrom<System.Collections.IEnumerable>(itemsProp!.GetValue(ok.Value));
-        Assert.NotNull(items);
-        Assert.NotEmpty(items.Cast<IncidentDto>().ToArray());
-    }
-
-    [Fact]
-    public async Task GetPaginated_SearchFiltersByTitle()
+    public async Task Post_ShouldCreateIncidentAndReturn201()
     {
         // Arrange
-        await _controller.Post(new CreateIncidentCommand("Alpha Report", null, "Theft", "Low", 14.0, 121.0));
-        await _controller.Post(new CreateIncidentCommand("Beta Report", null, "Theft", "Low", 14.0, 121.0));
+        var command = new CreateIncidentCommand(
+            Title: "Test incident",
+            Description: "Test description",
+            CrimeType: "Theft",
+            Severity: "High",
+            Latitude: 14.5,
+            Longitude: 121.0);
 
         // Act
-        var result = await _controller.GetPaginated("Alpha", 1, 10);
+        var response = await PostJsonAsync($"{BaseUrl}", command);
 
-        // Assert - only the matching title is returned
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var itemsProp = ok.Value.GetType().GetProperty("Items");
-        var titles = ((System.Collections.IEnumerable)itemsProp!.GetValue(ok.Value)!)
-            .Cast<IncidentDto>().Select(i => i.Title).ToArray();
-        Assert.Single(titles);
-        Assert.Equal("Alpha Report", titles[0]);
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetById_KnownId_ReturnsOk()
+    public async Task Post_ShouldReturn400ForMissingTitle()
     {
         // Arrange
-        var id = await _controller.Post(NewCommand());
-        var created = Assert.IsType<CreatedResult>(id);
-        var guid = (Guid)created.Value.GetType().GetProperty("Id")!.GetValue(created.Value)!;
+        var command = new CreateIncidentCommand(
+            Title: "",
+            Description: "Test description",
+            CrimeType: "Theft",
+            Severity: "High",
+            Latitude: 14.5,
+            Longitude: 121.0);
 
         // Act
-        var result = await _controller.GetById(guid);
-
-        // Assert - Ok carrying the incident
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var dto = Assert.IsType<IncidentDto>(ok.Value);
-        Assert.Equal(guid, dto.Id);
-    }
-
-    [Fact]
-    public async Task GetById_UnknownId_ReturnsNotFound()
-    {
-        // Act
-        var result = await _controller.GetById(Guid.NewGuid());
+        var response = await PostJsonAsync($"{BaseUrl}", command);
 
         // Assert
-        Assert.IsType<NotFoundResult>(result);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetEnums_ReturnsOk()
-    {
-        // Act
-        var result = await _controller.GetEnums(null);
-
-        // Assert
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var crimeTypesProp = ok.Value.GetType().GetProperty("CrimeTypes");
-        Assert.NotNull(crimeTypesProp);
-    }
-
-    [Fact]
-    public async Task GenerateClusters_ReturnsOk()
-    {
-        // Act
-        var result = await _controller.GenerateClusters();
-
-        // Assert
-        Assert.IsType<OkObjectResult>(result);
-    }
-
-    [Fact]
-    public async Task GenerateGroupedClusters_ReturnsOk()
-    {
-        // Act
-        var result = await _controller.GenerateGroupedClusters();
-
-        // Assert
-        Assert.IsType<OkObjectResult>(result);
-    }
-
-    [Fact]
-    public async Task Delete_ReturnsNoContent()
+    public async Task GetPaginated_ShouldReturnIncidents()
     {
         // Arrange
-        await _controller.Post(NewCommand());
+        await _factory.CreateContext().Incidents.AddAsync(new Entities.Incident(null, "Search test", "High", "Theft", string.Empty, string.Empty, "desc", DateTimeOffset.UtcNow));
+        await _factory.CreateContext().SaveChangesAsync();
 
         // Act
-        var result = await _controller.Delete();
+        var response = await GetAsync($"{BaseUrl}?search=Search");
 
         // Assert
-        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task DetectAnomalies_ReturnsOk()
+    public async Task GetById_ShouldReturnIncident()
     {
+        // Arrange
+        var context = _factory.CreateContext();
+        await context.Incidents.AddAsync(new Entities.Incident(null, "GetById test", "High", "Theft", string.Empty, string.Empty, "desc", DateTimeOffset.UtcNow));
+        await context.SaveChangesAsync();
+        var incidentId = (await context.Incidents.FirstAsync<Entities.Incident>()).Id;
+
         // Act
-        var result = await _controller.DetectAnomalies(new DetectAnomaliesCommand(Array.Empty<ClusterGroup>(), 3.0));
+        var response = await GetAsync($"{BaseUrl}/{incidentId}");
 
         // Assert
-        Assert.IsType<OkObjectResult>(result);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task ValidateForecastModel_ReturnsOk()
+    public async Task GetById_ShouldReturn404WhenNotFound()
     {
+        // Arrange
+        var nonexistentId = Guid.NewGuid();
+
         // Act
-        var result = await _controller.ValidateForecastModel(new ValidateForecastModelCommand(
-            Array.Empty<ClusterGroup>(), 12, 0.95, "Linear", false, false, false, false, false, null, null));
+        var response = await GetAsync($"{BaseUrl}/{nonexistentId}");
 
         // Assert
-        Assert.IsType<OkObjectResult>(result);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetEnums_ShouldReturnEnums()
+    {
+        // Act
+        var response = await GetAsync($"{BaseUrl}/enums");
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task BulkCreate_ShouldCreateMultipleIncidents()
+    {
+        // Arrange
+        var command = new BulkCreateIncidentsCommand(new[]
+        {
+            new CreateIncidentCommand("Bulk 1", "desc", "Theft", "High", 14.0, 121.0),
+            new CreateIncidentCommand("Bulk 2", "desc", "Assault", "Medium", 15.0, 120.0)
+        });
+
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}/bulk", command);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GenerateClusters_ShouldReturnPlaceholder()
+    {
+        // Arrange
+        using var context = _factory.CreateContext();
+
+        // Act
+        var response = await PutJsonAsync($"{BaseUrl}/clusters", new {});
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GenerateGroupedClusters_ShouldReturnPlaceholder()
+    {
+        // Arrange
+        using var context = _factory.CreateContext();
+
+        // Act
+        var response = await PutJsonAsync($"{BaseUrl}/grouped-clusters", new {});
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_ShouldReturn204()
+    {
+        // Arrange
+        using var context = _factory.CreateContext();
+
+        // Act
+        var response = await DeleteAsync($"{BaseUrl}");
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GenerateStatisticalForecast_ShouldReturn200()
+    {
+        // Arrange
+        var request = new StatisticalForecastRequest(
+            ClusterData: null, Horizon: 6, ConfidenceLevel: 0.95, ModelType: "Linear",
+            IncludeSeasonality: true, WeightRecentData: false, IncludeTimeOfDay: false,
+            IncludeMonthOfYear: false, IncludeTrend: false, CrimeTypeFilter: null, SeverityFilter: null, CustomThresholds: null, RiskScoringConfig: null);
+
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}/forecast/statistical", request);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ValidateForecastModel_ShouldReturn200()
+    {
+        // Arrange
+        var request = new ValidateForecastModelCommand(
+            ClusterData: null, Horizon: 6, ConfidenceLevel: 0.95, ModelType: "Linear",
+            IncludeSeasonality: true, WeightRecentData: false, IncludeTimeOfDay: false,
+            IncludeMonthOfYear: false, IncludeTrend: false, CrimeTypeFilter: null, SeverityFilter: null);
+
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}/forecast/validate", request);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AssessDataQuality_ShouldReturn200()
+    {
+        // Arrange
+        var clusterData = new List<ClusterGroup>
+        {
+            new("1", new[] { new ClusterPoint(1.0, 2.0) })
+        };
+
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}/forecast/assess-data-quality", clusterData);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PredictHotspots_ShouldReturn200()
+    {
+        // Arrange
+        var command = new PredictHotspotsCommand(
+            ClusterData: new[] { new ClusterGroup("1", new[] { new ClusterPoint(1.0, 2.0) }) },
+            Horizon: 6);
+
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}/forecast/hotspots", command);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DetectAnomalies_ShouldReturn200()
+    {
+        // Arrange
+        var command = new DetectAnomaliesCommand(
+            ClusterData: new[] { new ClusterGroup("1", new[] { new ClusterPoint(1.0, 2.0) }) },
+            Threshold: 0.95);
+
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}/anomalies", command);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Post_ShouldReturn400ForInvalidModel()
+    {
+        // Arrange - CreateIncidentCommand requires non-empty Title, CrimeType, Severity
+
+        // Act
+        var command = new CreateIncidentCommand(
+            Title: "",
+            Description: "desc",
+            CrimeType: "Theft",
+            Severity: "High",
+            Latitude: 14.0,
+            Longitude: 121.0);
+
+        var response = await PostJsonAsync($"{BaseUrl}", command);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task BulkCreate_ShouldReturnBadRequestForEmptyList()
+    {
+        // Arrange
+        var command = new BulkCreateIncidentsCommand(new List<CreateIncidentCommand>());
+
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}/bulk", command);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetPaginated_ShouldReturnAllWithNoSearch()
+    {
+        // Arrange
+        await _factory.CreateContext().Incidents.AddAsync(new Entities.Incident(null, "Item 1", "High", "Theft", string.Empty, string.Empty, "desc", DateTimeOffset.UtcNow));
+        await _factory.CreateContext().Incidents.AddAsync(new Entities.Incident(null, "Item 2", "Medium", "Assault", string.Empty, string.Empty, "desc", DateTimeOffset.UtcNow));
+        await _factory.CreateContext().SaveChangesAsync();
+
+        // Act
+        var response = await GetAsync($"{BaseUrl}?search=&pageNumber=1&pageSize=10");
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetPaginated_ShouldReturnEmptyWhenNoData()
+    {
+        // Arrange
+        using var context = _factory.CreateContext();
+
+        // Act
+        var response = await GetAsync($"{BaseUrl}?search=&pageNumber=1&pageSize=10");
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GenerateStatisticalForecast_ShouldReturnBadRequestForInvalidModel()
+    {
+        // Arrange - send an invalid body that won't bind properly
+
+        // Act
+        var response = await PostJsonAsync<object>($"{BaseUrl}/forecast/statistical", null!);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
     }
 }

@@ -119,10 +119,11 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
             entity.HasIndex(i => i.TimeStamp).HasDatabaseName("IX_Incident_TimeStamp");
 
-            entity.HasOne(i => i.Precinct)
-                .WithMany()
-                .HasForeignKey(i => i.PrecinctId)
-                .OnDelete(DeleteBehavior.Restrict);
+            // FK to Precinct removed: Incident.PrecinctId (Guid) is incompatible with Precinct.Code (string PK)
+            // entity.HasOne(i => i.Precinct)
+            //     .WithMany()
+            //     .HasForeignKey(i => i.PrecinctId)
+            //     .OnDelete(DeleteBehavior.Restrict);
         });
 
         // Configure ForecastRun entity

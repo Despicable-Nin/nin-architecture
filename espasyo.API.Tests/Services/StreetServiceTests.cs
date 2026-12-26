@@ -36,6 +36,10 @@ public class StreetServiceTests
     {
         // Arrange
         var context = CreateContext();
+        // Seed a precinct so the street creation validation passes
+        context.Precincts.Add(new Entities.Precinct("a1b2c3d4-e5f6-7890-abcd-ef1234567890", "Test Precinct"));
+        await context.SaveChangesAsync();
+
         var service = new StreetService(context);
         var command = new CreateStreetCommand { Name = "Main Street", PrecinctId = "a1b2c3d4-e5f6-7890-abcd-ef1234567890" };
 
@@ -80,6 +84,10 @@ public class StreetServiceTests
     {
         // Arrange
         var context = CreateContext();
+        // Seed a precinct so the street creation validation passes
+        context.Precincts.Add(new Entities.Precinct("b2c3d4e5-f6a7-8901-bcde-f12345678901", "Test Precinct"));
+        await context.SaveChangesAsync();
+
         var service = new StreetService(context);
         var command = new CreateStreetCommand { Name = "Oak Avenue", PrecinctId = "b2c3d4e5-f6a7-8901-bcde-f12345678901" };
 
@@ -92,6 +100,6 @@ public class StreetServiceTests
         var street = Assert.Single(result.Streets);
         Assert.Equal("Oak Avenue", street.Street);
         Assert.Equal("b2c3d4e5-f6a7-8901-bcde-f12345678901", street.PrecinctId);
-        Assert.Equal("Unknown", street.PrecinctName);
+        Assert.Equal("Test Precinct", street.PrecinctName);
     }
 }

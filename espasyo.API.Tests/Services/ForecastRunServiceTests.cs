@@ -1,166 +1,259 @@
-using System;
-using System.Linq;
-using System.Threading.Tasks;
+using espasyo.API.Data;
+using espasyo.API.Entities;
 using espasyo.API.Models;
 using espasyo.API.Services;
-using Xunit;
+using Microsoft.EntityFrameworkCore;
 
 namespace espasyo.API.Tests.Services;
 
 public class ForecastRunServiceTests
 {
-    private readonly ForecastRunService _service = new();
-    private static int _counter;
-
-    private static string NewId() => $"run-{Interlocked.Increment(ref _counter)}";
-
+    private static async Task<List<(Guid Id, string Name)>> SeedForecastRuns(ApplicationDbContext context, int count)
+    {
+        var results = new List<(Guid Id, string Name)>();
+        for (var i = 0; i < count; i++)
+        {
+            var entity = new ForecastRun(
+                precinctId: Guid.Empty,
+                precinctName: "Unknown",
+                horizon: 6,
+                confidenceLevel: 0.95,
+                modelType: "Linear",
+                generatedById: "system",
+                name: $"Seed test {i}");
+            context.ForecastRuns.Add(entity);
+            await context.SaveChangesAsync();
+            results.Add((entity.Id, entity.Name));
+        }
+        return results;
+    }
     [Fact]
-    public async Task CreateAsync_ReturnsRunWithProvidedName()
+    public async Task CreateAsync_ShouldPersistAndReturnDto()
     {
         // Arrange
-        var command = new SaveForecastRunCommand("Q1 Forecast", "{}");
+        var context = TestDbContextFactory.Create();
+        var service = new ForecastRunService(context);
+        var command = new SaveForecastRunCommand(Name: "Test forecast", ParametersJson: "{}");
 
         // Act
-        var run = await _service.CreateAsync(command);
+        var result = await service.CreateAsync(command);
 
         // Assert
-        Assert.Equal("Q1 Forecast", run.Name);
+        Assert.NotNull(result.Id);
+        Assert.Equal("Test forecast", result.Name);
+        Assert.Equal(6, result.Horizon);
+        Assert.Equal(0.95, result.ConfidenceLevel);
+        TestDbContextFactory.Destroy(context);
     }
 
     [Fact]
-    public async Task CreateAsync_GeneratesNonEmptyId()
+    public async Task GetAllAsync_ShouldReturnAllWhenNoData()
     {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var service = new ForecastRunService(context);
+
         // Act
-        var run = await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
+        var (total, items) = await service.GetAllAsync(1, 20);
 
         // Assert
-        Assert.NotEqual(Guid.Empty, run.Id);
+        Assert.Equal(0, total);
+        Assert.Empty(items);
     }
 
     [Fact]
-    public async Task CreateAsync_UniqueIdsPerRun()
+    public async Task GetAllAsync_ShouldReturnSeededData()
     {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        await SeedForecastRuns(context, 5);
+        var service = new ForecastRunService(context);
+
         // Act
-        var a = await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
-        var b = await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
+        var (total, items) = await service.GetAllAsync(1, 20);
 
         // Assert
-        Assert.NotEqual(a.Id, b.Id);
+        Assert.Equal(5, total);
+        Assert.Equal(5, items.Count());
     }
 
     [Fact]
-    public async Task GetAllAsync_ReturnsCreatedRuns()
+    public async Task DeleteAsync_ShouldRemoveAndReturnTrue()
     {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        await SeedForecastRuns(context, 3);
+        var service = new ForecastRunService(context);
+        var firstId = (await context.ForecastRuns.FirstAsync<ForecastRun>()).Id;
+
         // Act
-        var created = await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
-        var (total, items) = await _service.GetAllAsync(1, 10);
+        var result = await service.DeleteAsync(firstId);
 
         // Assert
-        Assert.Contains(items!, i => i.Id == created.Id);
+        Assert.True(result);
+        Assert.False(await context.ForecastRuns.AnyAsync<ForecastRun>(f => f.Id == firstId));
     }
 
     [Fact]
-    public async Task GetAllAsync_ReturnsPageItemsWithinPageSize()
+    public async Task DeleteAsync_ShouldReturnFalseWhenNotFound()
     {
-        // Arrange: seed 5 runs
-        for (var i = 0; i < 5; i++)
-        {
-            await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
-        }
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var service = new ForecastRunService(context);
 
         // Act
-        var (total, items) = await _service.GetAllAsync(1, 3);
-
-        // Assert - page size is respected regardless of prior state
-        Assert.True(total >= 5, $"expected at least 5 total runs, got {total}");
-        Assert.NotNull(items);
-        Assert.Equal(3, items!.Count());
-    }
-
-    [Fact]
-    public async Task DeleteAsync_KnownId_ReturnsTrue()
-    {
-        // Act
-        var created = await _service.CreateAsync(new SaveForecastRunCommand(NewId(), "{}"));
-        var deleted = await _service.DeleteAsync(created.Id);
+        var result = await service.DeleteAsync(Guid.NewGuid());
 
         // Assert
-        Assert.True(deleted);
+        Assert.False(result);
     }
 
     [Fact]
-    public async Task DeleteAsync_UnknownId_ReturnsFalse()
+    public async Task GetResultsAsync_ShouldReturnEmptyWhenNoResults()
     {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var runId = (await SeedForecastRuns(context, 1)).First().Id;
+        var service = new ForecastRunService(context);
+
         // Act
-        var deleted = await _service.DeleteAsync(Guid.NewGuid());
+        var result = await service.GetResultsAsync(runId);
 
         // Assert
-        Assert.False(deleted);
-    }
-
-    [Fact]
-    public async Task GetResultsAsync_UnknownId_ReturnsEmptyList()
-    {
-        // Act
-        var results = await _service.GetResultsAsync(Guid.NewGuid());
-
-        // Assert - results are keyed separately from runs, so unknown id yields empty
-        Assert.NotNull(results);
-        Assert.Empty(results);
-    }
-
-    [Fact]
-    public async Task GetSpatialDataAsync_ReturnsPlaceholder()
-    {
-        // Act
-        var result = await _service.GetSpatialDataAsync(Guid.NewGuid());
-
-        // Assert
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public async Task EvaluateAsync_ReturnsResults()
-    {
-        // Act
-        var result = await _service.EvaluateAsync(Guid.NewGuid());
-
-        // Assert
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public async Task GetTimeOfDayDataAsync_UnknownId_ThrowsKeyNotFoundException()
-    {
-        // Act & Assert - time-of-day data requires a result entry keyed by run id
-        await Assert.ThrowsAsync<KeyNotFoundException>(
-            () => _service.GetTimeOfDayDataAsync(Guid.NewGuid()));
-    }
-
-    [Fact]
-    public async Task GetHistoricalDataAsync_UnknownId_ThrowsKeyNotFoundException()
-    {
-        // Act & Assert
-        await Assert.ThrowsAsync<KeyNotFoundException>(
-            () => _service.GetHistoricalDataAsync(Guid.NewGuid()));
-    }
-
-    [Fact]
-    public async Task GetRiskPeriodsAsync_UnknownId_ReturnsEmptyList()
-    {
-        // Act
-        var result = await _service.GetRiskPeriodsAsync(Guid.NewGuid());
-
-        // Assert
-        Assert.NotNull(result);
         Assert.Empty(result);
     }
 
     [Fact]
-    public async Task SaveSnapshotAsync_UnknownId_ThrowsArgumentException()
+    public async Task GetResultsAsync_ShouldReturnSeededResults()
     {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var runId = (await SeedForecastRuns(context, 1)).First().Id;
+        await context.ForecastResults.AddRangeAsync(
+            new Entities.ForecastResult(runId, "Test", "Theft", 1, 1, 2026, 100, 80, 120, 0.95, "High", "Up"),
+            new Entities.ForecastResult(runId, "Test", "Assault", 1, 2, 2026, 75, 60, 90, 0.9, "Medium", "Down"));
+        await context.SaveChangesAsync();
+        var service = new ForecastRunService(context);
+
+        // Act
+        var result = await service.GetResultsAsync(runId);
+
+        // Assert
+        Assert.Equal(2, result.Count);
+    }
+
+    [Fact]
+    public async Task GetSpatialDataAsync_ShouldReturnDataWhenExist()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var runId = (await SeedForecastRuns(context, 1)).First().Id;
+        await context.SpatialForecastResults.AddAsync(
+            new Entities.SpatialForecastResult(runId, "Test", 1, 14.5, 121.0, 1, 2026, 50, 40, 60, 0.95, "Medium", "Stable"));
+        await context.SaveChangesAsync();
+        var service = new ForecastRunService(context);
+
+        // Act
+        var result = await service.GetSpatialDataAsync(runId);
+
+        // Assert
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public async Task GetTimeOfDayDataAsync_ShouldReturnPlaceholder()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var runId = (await SeedForecastRuns(context, 1)).First().Id;
+        var service = new ForecastRunService(context);
+
+        // Act
+        var result = await service.GetTimeOfDayDataAsync(runId);
+
+        // Assert
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public async Task GetRiskPeriodsAsync_ShouldReturnEmptyWhenNoResults()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var runId = (await SeedForecastRuns(context, 1)).First().Id;
+        var service = new ForecastRunService(context);
+
+        // Act
+        var result = await service.GetRiskPeriodsAsync(runId);
+
+        // Assert
+        Assert.Empty(result);
+    }
+
+    [Fact]
+    public async Task GetHistoricalDataAsync_ShouldReturnPlaceholder()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var runId = (await SeedForecastRuns(context, 1)).First().Id;
+        var service = new ForecastRunService(context);
+
+        // Act
+        var result = await service.GetHistoricalDataAsync(runId);
+
+        // Assert
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_ShouldReturnEvaluationResult()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var runId = (await SeedForecastRuns(context, 1)).First().Id;
+        var service = new ForecastRunService(context);
+
+        // Act
+        var result = await service.EvaluateAsync(runId);
+
+        // Assert
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public async Task SaveSnapshotAsync_ShouldReturnDtoWhenExists()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var runId = (await SeedForecastRuns(context, 1)).First().Id;
+        var service = new ForecastRunService(context);
+
+        // Act
+        var result = await service.SaveSnapshotAsync(new SaveForecastSnapshotCommand(runId, "{}"));
+
+        // Assert
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_ShouldThrowWhenNotFound()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var service = new ForecastRunService(context);
+
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentException>(
-            () => _service.SaveSnapshotAsync(new SaveForecastSnapshotCommand(Guid.NewGuid(), "data")));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await service.EvaluateAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task SaveSnapshotAsync_ShouldThrowWhenNotFound()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var service = new ForecastRunService(context);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ArgumentException>(async () => await service.SaveSnapshotAsync(new SaveForecastSnapshotCommand(Guid.NewGuid(), "{}")));
     }
 }

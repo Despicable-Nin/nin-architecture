@@ -52,5 +52,6 @@ public class StreetService(ApplicationDbContext context) : IStreetService
     public void Clear()
     {
         context.Streets.RemoveRange(context.Streets);
+        context.SaveChanges();
     }
 }

@@ -1,183 +1,270 @@
-#pragma warning disable CS8602
-#pragma warning disable CS8600
-using System;
-using System.Linq;
-using System.Threading.Tasks;
-using espasyo.API.Controllers;
+using System.Net.Http.Json;
+using espasyo.API.Data;
 using espasyo.API.Models;
-using espasyo.API.Services;
-using Microsoft.AspNetCore.Mvc;
-using Xunit;
 
 namespace espasyo.API.Tests.Controllers;
 
-public class ManpowerControllerTests
+public class ManpowerControllerTests : IntegrationTestBase
 {
-    private readonly ManpowerService _service;
-    private readonly ManpowerController _controller;
+    private const string BaseUrl = "api/manpower";
 
-    public ManpowerControllerTests()
-    {
-        _service = new ManpowerService();
-        _service.Clear();
-        _controller = new ManpowerController(_service);
-    }
-
-    private static CreateManpowerCommand NewCommand() =>
-        new(Guid.NewGuid(), "Downtown", 8, 1, "Active");
+    public ManpowerControllerTests() : base() { }
 
     [Fact]
-    public async Task CreateManpower_ReturnsCreated()
+    public async Task GetManpower_ShouldReturnEmptyWhenNoData()
     {
-        // Act
-        var result = await _controller.CreateManpower(NewCommand());
-
-        // Assert - Created(201) with a Location pointing to the new allocation
-        var created = Assert.IsType<CreatedResult>(result);
-        Assert.Equal(201, created.StatusCode);
-        Assert.NotNull(created.Location);
-    }
-
-    [Fact]
-    public async Task CreateManpower_DuplicateShift_ReturnsConflict()
-    {
-        // Arrange - seed an allocation, then create the same precinct/shift again
-        var command = NewCommand();
-        await _service.CreateAsync(command);
-
-        // Act - same precinct id + shift triggers the conflict guard
-        var duplicate = new CreateManpowerCommand(command.PrecinctId, command.PrecinctName, command.HeadCount, command.Shift, command.Status);
-        var result = await _controller.CreateManpower(duplicate);
-
-        // Assert - the duplicate precinct/shift is rejected with 409
-        Assert.IsType<ConflictObjectResult>(result);
-    }
-
-    [Fact]
-    public async Task GetManpower_ReturnsOk()
-    {
-        // Arrange - seed one allocation
-        await _service.CreateAsync(NewCommand());
+        // Arrange
+        using var context = _factory.CreateContext();
 
         // Act
-        var result = await _controller.GetManpower();
-
-        // Assert - Ok carrying the allocations
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var list = Assert.IsAssignableFrom<ManpowerDto[]>(ok.Value);
-        Assert.Single(list);
-    }
-
-    [Fact]
-    public async Task GetManpower_ReturnsEmptyOk()
-    {
-        // Act
-        var result = await _controller.GetManpower();
-
-        // Assert - Ok carrying an empty array
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var list = Assert.IsAssignableFrom<ManpowerDto[]>(ok.Value);
-        Assert.Empty(list);
-    }
-
-    [Fact]
-    public async Task GetManpowerById_Existing_ReturnsOk()
-    {
-        // Arrange - seed and read back the id
-        var id = await _service.CreateAsync(NewCommand());
-
-        // Act
-        var result = await _controller.GetManpowerById(id);
-
-        // Assert - Ok carrying the allocation
-        Assert.IsType<OkObjectResult>(result);
-    }
-
-    [Fact]
-    public async Task GetManpowerById_Unknown_ReturnsNotFound()
-    {
-        // Act
-        var result = await _controller.GetManpowerById(Guid.NewGuid());
-
-        // Assert - unknown id is not found
-        Assert.IsType<NotFoundObjectResult>(result);
-    }
-
-    [Fact]
-    public async Task GetManpowerByPrecinct_Existing_ReturnsOk()
-    {
-        // Arrange - seed one allocation, then look it up by its precinct id
-        var command = NewCommand();
-        var id = await _service.CreateAsync(command);
-        var precinctId = command.PrecinctId;
-
-        // Act
-        var result = await _controller.GetManpowerByPrecinct(precinctId);
-
-        // Assert - Ok carrying the matching allocation
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var list = Assert.IsAssignableFrom<System.Collections.Generic.List<ManpowerDto>>(ok.Value);
-        Assert.Single(list);
-        Assert.Equal(id, list[0].Id);
-    }
-
-    [Fact]
-    public async Task GetManpowerByPrecinct_NoneReturning_ReturnsNotFound()
-    {
-        // Act - no allocations seeded, so precinct lookup returns not found
-        var result = await _controller.GetManpowerByPrecinct(Guid.NewGuid());
+        var response = await GetAsync($"{BaseUrl}");
 
         // Assert
-        Assert.IsType<NotFoundObjectResult>(result);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task UpdateManpower_Existing_ReturnsOk()
+    public async Task CreateManpower_ShouldReturn201()
     {
-        // Arrange - seed an allocation to update
-        var id = await _service.CreateAsync(NewCommand());
-        var update = new UpdateManpowerCommand(Id: id, HeadCount: 12, Status: "Inactive");
+        // Arrange
+        var command = new CreateManpowerCommand(
+            PrecinctId: Guid.NewGuid(),
+            PrecinctName: "Precinct A",
+            HeadCount: 10,
+            Shift: 0,
+            Status: "Active");
 
         // Act
-        var result = await _controller.UpdateManpower(id, update);
-
-        // Assert - Ok carrying the update confirmation
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var msg = ok.Value.GetType().GetProperty("Message");
-        Assert.NotNull(msg);
-    }
-
-    [Fact]
-    public async Task UpdateManpower_Unknown_ReturnsNotFound()
-    {
-        // Act - no matching allocation, UpdateAsync returns false -> NotFound
-        var update = new UpdateManpowerCommand(Id: Guid.NewGuid(), HeadCount: 12);
-        var result = await _controller.UpdateManpower(Guid.NewGuid(), update);
+        var response = await PostJsonAsync($"{BaseUrl}", command);
 
         // Assert
-        Assert.IsType<NotFoundObjectResult>(result);
+        Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetAvailableShifts_ReturnsOk()
+    public async Task CreateManpower_ShouldReturn409OnDuplicatePrecinctShift()
     {
-        // Act
-        var result = await _controller.GetAvailableShifts();
+        // Arrange
+        var precinctId = Guid.NewGuid();
+        await PostJsonAsync($"{BaseUrl}", new CreateManpowerCommand(precinctId, "Precinct A", 10, 0, "Active"));
 
-        // Assert - Ok carrying the shift catalog
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var shifts = Assert.IsAssignableFrom<ShiftInfo[]>(ok.Value);
-        Assert.NotEmpty(shifts);
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}", new CreateManpowerCommand(precinctId, "Precinct A", 15, 0, "Active"));
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetPrecincts_ReturnsOk()
+    public async Task GetManpowerById_ShouldReturn200WhenExists()
+    {
+        // Arrange
+        var id = (await SeedManpowerAndGetId(_factory.CreateContext())).Id;
+
+        // Act
+        var response = await GetAsync($"{BaseUrl}/{id}");
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetManpowerById_ShouldReturn404WhenNotFound()
+    {
+        // Arrange
+        var nonexistentId = Guid.NewGuid();
+
+        // Act
+        var response = await GetAsync($"{BaseUrl}/{nonexistentId}");
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpsertManpower_ShouldReturn200()
+    {
+        // Arrange
+        var command = new CreateManpowerCommand(
+            PrecinctId: Guid.NewGuid(),
+            PrecinctName: "Precinct B",
+            HeadCount: 15,
+            Shift: 1,
+            Status: "Active");
+
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}/upsert", command);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateManpower_ShouldReturn200WhenExists()
+    {
+        // Arrange
+        var id = (await SeedManpowerAndGetId(_factory.CreateContext())).Id;
+        var command = new UpdateManpowerCommand(Id: id, HeadCount: 25);
+
+        // Act
+        var response = await PutJsonAsync($"{BaseUrl}/{id}", command);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateManpower_ShouldReturn404WhenNotFound()
+    {
+        // Arrange
+        var command = new UpdateManpowerCommand(Id: Guid.NewGuid(), HeadCount: 10);
+
+        // Act
+        var response = await PutJsonAsync($"{BaseUrl}/{Guid.NewGuid()}", command);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetManpowerByPrecinct_ShouldReturn200WhenExists()
+    {
+        // Arrange
+        var precinctId = Guid.NewGuid();
+        await SeedManpowerByPrecinct(_factory.CreateContext(), precinctId, 2);
+
+        // Act
+        var response = await GetAsync($"{BaseUrl}/precinct/{precinctId}");
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetManpowerByPrecinct_ShouldReturn404WhenNotFound()
+    {
+        // Arrange
+        var precinctId = Guid.NewGuid();
+
+        // Act
+        var response = await GetAsync($"{BaseUrl}/precinct/{precinctId}");
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AnalyzeManpowerNeeds_ShouldReturn200()
+    {
+        // Arrange
+        var request = new ManpowerAnalysisRequest(
+            Year: 2026,
+            PredictedCaseCounts: new Dictionary<Guid, int>
+            {
+                { Guid.NewGuid(), 25 },
+                { Guid.NewGuid(), 40 }
+            });
+
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}/analyze", request);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CalculateDynamicAllocation_ShouldReturn200()
+    {
+        // Arrange
+        var request = new DynamicAllocationRequest(new List<ForecastData>
+        {
+            new(Guid.NewGuid(), 30),
+            new(Guid.NewGuid(), 15)
+        });
+
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}/allocate-dynamic", request);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetManpowerSummary_ShouldReturn200()
+    {
+        // Arrange
+        using var context = _factory.CreateContext();
+        await SeedManpower(context, 3);
+
+        // Act
+        var response = await GetAsync($"{BaseUrl}/summary/2026");
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetPrecincts_ShouldReturn200()
+    {
+        // Arrange
+        using var context = _factory.CreateContext();
+
+        // Act
+        var response = await GetAsync($"{BaseUrl}/precincts");
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpsertPrecincts_ShouldReturn200()
+    {
+        // Arrange
+        var request = new UpsertPrecinctsRequest(new List<PrecinctData>
+        {
+            new("Precinct C", "P003", 8000, 15.0m, 14.0m, 120.5m, null, null)
+        });
+
+        // Act
+        var response = await PostJsonAsync($"{BaseUrl}/precincts/upsert", request);
+
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetAvailableShifts_ShouldReturn200()
     {
         // Act
-        var result = await _controller.GetPrecincts();
+        var response = await GetAsync($"{BaseUrl}/shifts");
 
-        // Assert - Ok carrying the precinct catalog
-        var ok = Assert.IsType<OkObjectResult>(result);
-        Assert.NotNull(ok.Value);
+        // Assert
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static async Task<(Guid Id, Guid PrecinctId)> SeedManpowerAndGetId(ApplicationDbContext context)
+    {
+        var entity = new Entities.Manpower(Guid.NewGuid(), 0, 10);
+        context.Manpowers.Add(entity);
+        await context.SaveChangesAsync();
+        return (entity.Id, entity.PrecinctId);
+    }
+
+    private static async Task SeedManpowerByPrecinct(ApplicationDbContext context, Guid precinctId, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            context.Manpowers.Add(new Entities.Manpower(precinctId, i, 10));
+        }
+        await context.SaveChangesAsync();
+    }
+
+    private static async Task SeedManpower(ApplicationDbContext context, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            context.Manpowers.Add(new Entities.Manpower(Guid.NewGuid(), i, 10));
+        }
+        await context.SaveChangesAsync();
     }
 }

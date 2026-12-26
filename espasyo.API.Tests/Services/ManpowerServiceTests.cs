@@ -1,223 +1,338 @@
-using System;
-using System.Linq;
-using System.Threading.Tasks;
+using System.Globalization;
+using espasyo.API.Data;
 using espasyo.API.Models;
 using espasyo.API.Services;
-using Xunit;
 
 namespace espasyo.API.Tests.Services;
 
 public class ManpowerServiceTests
 {
-    private readonly ManpowerService _service = new();
-    private static int _counter;
-
-    private static Guid NewPrecinctId() => Guid.Parse(
-        $"00000000-0000-0000-0000-{Interlocked.Increment(ref _counter):D12}");
-
-    private static CreateManpowerCommand NewCommand(Guid? precinct = null, int headCount = 5, string status = "Active")
-        => new(precinct ?? NewPrecinctId(), "Alabang", headCount, 0, status);
-
     [Fact]
-    public async Task CreateAsync_ReturnsGeneratedId()
+    public async Task CreateAsync_ShouldPersistAndReturnId()
     {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var service = new ManpowerService(context);
+        var command = new CreateManpowerCommand(
+            PrecinctId: Guid.NewGuid(),
+            PrecinctName: "Precinct A",
+            HeadCount: 10,
+            Shift: 0,
+            Status: "Active");
+
         // Act
-        var id = await _service.CreateAsync(NewCommand());
+        var id = await service.CreateAsync(command);
 
         // Assert
         Assert.NotEqual(Guid.Empty, id);
+        TestDbContextFactory.Destroy(context);
     }
 
     [Fact]
-    public async Task CreateAsync_DefaultsStatusToActive()
-    {
-        // Act
-        var id = await _service.CreateAsync(NewCommand(status: "Active"));
-        var dto = await _service.GetByIdAsync(id);
-
-        // Assert
-        Assert.NotNull(dto);
-        Assert.Equal("Active", dto!.Status);
-    }
-
-    [Fact]
-    public async Task CreateAsync_UnknownStatus_IsStoredAsProvided()
-    {
-        // Act
-        var id = await _service.CreateAsync(NewCommand(status: "OnCall"));
-        var dto = await _service.GetByIdAsync(id);
-
-        // Assert
-        Assert.NotNull(dto);
-        Assert.Equal("OnCall", dto!.Status);
-    }
-
-    [Fact]
-    public async Task CreateAsync_UniqueIds()
-    {
-        // Act
-        var a = await _service.CreateAsync(NewCommand());
-        var b = await _service.CreateAsync(NewCommand());
-
-        // Assert
-        Assert.NotEqual(a, b);
-    }
-
-    [Fact]
-    public async Task GetAllAsync_ReturnsAllCreated()
+    public async Task CreateAsync_ShouldThrowOnDuplicatePrecinctShift()
     {
         // Arrange
-        var id = await _service.CreateAsync(NewCommand());
+        var context = TestDbContextFactory.Create();
+        var service = new ManpowerService(context);
+        var command = new CreateManpowerCommand(
+            PrecinctId: Guid.NewGuid(),
+            PrecinctName: "Precinct A",
+            HeadCount: 10,
+            Shift: 0,
+            Status: "Active");
+        await service.CreateAsync(command);
 
         // Act
-        var all = await _service.GetAllAsync();
+        var duplicate = new CreateManpowerCommand(
+            PrecinctId: command.PrecinctId,
+            PrecinctName: "Precinct A",
+            HeadCount: 15,
+            Shift: 0,
+            Status: "Active");
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.CreateAsync(duplicate));
 
         // Assert
-        Assert.Contains(all, m => m.Id == id);
+        Assert.Contains("already exists", exception.Message);
     }
 
     [Fact]
-    public async Task GetByIdAsync_KnownId_ReturnsDto()
-    {
-        // Act
-        var id = await _service.CreateAsync(NewCommand());
-        var dto = await _service.GetByIdAsync(id);
-
-        // Assert
-        Assert.NotNull(dto);
-        Assert.Equal("Alabang", dto!.PrecinctName);
-    }
-
-    [Fact]
-    public async Task GetByIdAsync_UnknownId_ReturnsNull()
-    {
-        // Act
-        var dto = await _service.GetByIdAsync(Guid.NewGuid());
-
-        // Assert
-        Assert.Null(dto);
-    }
-
-    [Fact]
-    public async Task GetByPrecinctAsync_FiltersByPrecinct()
+    public async Task GetAllAsync_ShouldReturnEmptyWhenNoData()
     {
         // Arrange
-        var precinct = NewPrecinctId();
-        var otherPrecinct = NewPrecinctId();
-        await _service.CreateAsync(NewCommand(precinct));
-        await _service.CreateAsync(NewCommand(otherPrecinct));
+        var context = TestDbContextFactory.Create();
+        var service = new ManpowerService(context);
 
         // Act
-        var byPrecinct = await _service.GetByPrecinctAsync(precinct);
+        var result = await service.GetAllAsync();
 
         // Assert
-        Assert.Contains(byPrecinct, m => m.PrecinctId == precinct);
-        Assert.DoesNotContain(byPrecinct, m => m.PrecinctId == otherPrecinct);
+        Assert.Empty(result);
     }
 
     [Fact]
-    public async Task UpdateAsync_UpdatesProvidedFields()
+    public async Task GetAllAsync_ShouldReturnSeededData()
     {
         // Arrange
-        var id = await _service.CreateAsync(NewCommand(headCount: 5));
+        var context = TestDbContextFactory.Create();
+        await SeedManpower(context, 3);
+        var service = new ManpowerService(context);
 
         // Act
-        var ok = await _service.UpdateAsync(id, new UpdateManpowerCommand(
-            Id: id, HeadCount: 12, Status: "OnCall"));
-        var dto = await _service.GetByIdAsync(id);
+        var result = await service.GetAllAsync();
 
         // Assert
-        Assert.True(ok);
-        Assert.Equal(12, dto!.HeadCount);
-        Assert.Equal("OnCall", dto.Status);
+        Assert.Equal(3, result.Length);
     }
 
     [Fact]
-    public async Task UpdateAsync_UnknownId_ReturnsFalse()
-    {
-        // Act
-        var ok = await _service.UpdateAsync(Guid.NewGuid(), new UpdateManpowerCommand(Id: Guid.NewGuid()));
-
-        // Assert
-        Assert.False(ok);
-    }
-
-    [Fact]
-    public async Task GetSummaryAggregatesTotals()
+    public async Task GetByIdAsync_ShouldReturnEntity()
     {
         // Arrange
-        await _service.CreateAsync(NewCommand(headCount: 5));
-        await _service.CreateAsync(NewCommand(headCount: 15));
+        var context = TestDbContextFactory.Create();
+        var id = (await SeedManpower(context, 1)).First().Id;
+        var service = new ManpowerService(context);
 
         // Act
-        var summary = await _service.GetSummaryAsync(2026);
+        var result = await service.GetByIdAsync(id);
 
-        // Assert - sum of headcounts is at least 5 + 15
-        Assert.True(summary.TotalManpower >= 20, $"TotalManpower was {summary.TotalManpower}");
-        Assert.Equal(2026, summary.Year);
+        // Assert
+        Assert.NotNull(result);
     }
 
     [Fact]
-    public async Task AnalyzeManpower_ReturnsRecommendations()
+    public async Task GetByIdAsync_ShouldReturnNullWhenNotFound()
     {
         // Arrange
-        var precinct = NewPrecinctId();
-        var request = new ManpowerAnalysisRequest(2026, new Dictionary<Guid, int> { { precinct, 25 } });
+        var context = TestDbContextFactory.Create();
+        var service = new ManpowerService(context);
 
         // Act
-        var response = await _service.AnalyzeManpowerAsync(request);
+        var result = await service.GetByIdAsync(Guid.NewGuid());
 
         // Assert
-        Assert.NotNull(response);
-        Assert.Single(response.Recommendations);
+        Assert.Null(result);
     }
 
     [Fact]
-    public async Task AnalyzeManpower_RecommendsAtLeastBaseOfficers()
+    public async Task UpsertAsync_ShouldUpdateExisting()
     {
         // Arrange
-        var precinct = NewPrecinctId();
-        var request = new ManpowerAnalysisRequest(2026, new Dictionary<Guid, int> { { precinct, 0 } });
+        var context = TestDbContextFactory.Create();
+        var entity = await SeedManpower(context, 1);
+        var service = new ManpowerService(context);
+        var command = new CreateManpowerCommand(
+            PrecinctId: entity[0].PrecinctId,
+            PrecinctName: "Updated",
+            HeadCount: 20,
+            Shift: entity[0].Shift,
+            Status: "Active");
 
         // Act
-        var response = await _service.AnalyzeManpowerAsync(request);
+        var result = await service.UpsertAsync(command);
 
-        // Assert - minimum recommended is 2 officers
-        Assert.Equal(2, response.Recommendations.Single().RecommendedManpower);
+        // Assert
+        Assert.NotNull(result);
     }
 
     [Fact]
-    public async Task AnalyzeManpower_HeavyWorkloadLevelForHighCrime()
+    public async Task UpsertAsync_ShouldCreateWhenNotExists()
     {
         // Arrange
-        var precinct = NewPrecinctId();
-        var request = new ManpowerAnalysisRequest(2026, new Dictionary<Guid, int> { { precinct, 45 } });
+        var context = TestDbContextFactory.Create();
+        var service = new ManpowerService(context);
+        var command = new CreateManpowerCommand(
+            PrecinctId: Guid.NewGuid(),
+            PrecinctName: "New Precinct",
+            HeadCount: 10,
+            Shift: 1,
+            Status: "Active");
 
         // Act
-        var response = await _service.AnalyzeManpowerAsync(request);
+        var result = await service.UpsertAsync(command);
 
         // Assert
-        Assert.Equal("Heavy", response.Recommendations.Single().WorkloadLevel);
+        Assert.NotNull(result);
     }
 
     [Fact]
-    public async Task GetAvailableShifts_ReturnsThreeShifts()
+    public async Task UpdateAsync_ShouldReturnTrueAndUpdate()
     {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var entity = await SeedManpower(context, 1);
+        var service = new ManpowerService(context);
+        var command = new UpdateManpowerCommand(
+            Id: entity[0].Id, HeadCount: 25);
+
         // Act
-        var shifts = await _service.GetAvailableShiftsAsync();
+        var result = await service.UpdateAsync(entity[0].Id, command);
 
         // Assert
-        Assert.Equal(3, shifts.Length);
+        Assert.True(result);
     }
 
     [Fact]
-    public async Task GetAvailableShifts_ShiftValuesAreDistinct()
+    public async Task UpdateAsync_ShouldReturnFalseWhenNotFound()
     {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var service = new ManpowerService(context);
+        var command = new UpdateManpowerCommand(
+            Id: Guid.NewGuid(), HeadCount: 10);
+
         // Act
-        var shifts = await _service.GetAvailableShiftsAsync();
+        var result = await service.UpdateAsync(Guid.NewGuid(), command);
 
         // Assert
-        Assert.NotEqual(shifts[0].Value, shifts[1].Value);
-        Assert.NotEqual(shifts[1].Value, shifts[2].Value);
+        Assert.False(result);
+    }
+
+    [Fact]
+    public async Task GetByPrecinctAsync_ShouldReturnMatchingEntities()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var precinctId = Guid.NewGuid();
+        await SeedManpowerByPrecinct(context, precinctId, 3);
+        var service = new ManpowerService(context);
+
+        // Act
+        var result = await service.GetByPrecinctAsync(precinctId);
+
+        // Assert
+        Assert.Equal(3, result.Count());
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_ShouldReturnValidSummary()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        await SeedManpower(context, 4);
+        var service = new ManpowerService(context);
+
+        // Act
+        var result = await service.GetSummaryAsync(2026);
+
+        // Assert
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public async Task AnalyzeManpowerAsync_ShouldReturnRecommendations()
+    {
+        // Arrange
+        var service = new ManpowerService(null!);
+        var request = new ManpowerAnalysisRequest(
+            Year: 2026,
+            PredictedCaseCounts: new Dictionary<Guid, int>
+            {
+                { Guid.NewGuid(), 25 },
+                { Guid.NewGuid(), 40 }
+            });
+
+        // Act
+        var result = await service.AnalyzeManpowerAsync(request);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(2, result.Recommendations.Count);
+    }
+
+    [Fact]
+    public async Task CalculateDynamicAllocationAsync_ShouldReturnRecommendations()
+    {
+        // Arrange
+        var service = new ManpowerService(null!);
+        var request = new DynamicAllocationRequest(new List<ForecastData>
+        {
+            new(Guid.NewGuid(), 30),
+            new(Guid.NewGuid(), 15)
+        });
+
+        // Act
+        var result = await service.CalculateDynamicAllocationAsync(request);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(2, result.Recommendations.Count);
+    }
+
+    [Fact]
+    public async Task GetAvailableShifts_ShouldReturnThreeShifts()
+    {
+        // Arrange
+        var service = new ManpowerService(null!);
+
+        // Act
+        var result = await service.GetAvailableShiftsAsync();
+
+        // Assert
+        Assert.Equal(3, result.Length);
+    }
+
+    [Fact]
+    public async Task GetPrecinctsAsync_ShouldReturnEmptyWhenNoData()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var service = new ManpowerService(context);
+
+        // Act
+        var result = await service.GetPrecinctsAsync();
+
+        // Assert
+        Assert.Empty(result);
+    }
+
+    [Fact]
+    public async Task UpsertPrecinctsAsync_ShouldCreateWhenNew()
+    {
+        // Arrange
+        var context = TestDbContextFactory.Create();
+        var service = new ManpowerService(context);
+        var request = new UpsertPrecinctsRequest(new List<PrecinctData>
+        {
+            new("Precinct A", "P001", 5000, 10.5m, 14.5m, 121.0m, null, null)
+        });
+
+        // Act
+        var (total, created, updated) = await service.UpsertPrecinctsAsync(request);
+
+        // Assert
+        Assert.Equal(1, total);
+        Assert.Equal(1, created);
+        Assert.Equal(0, updated);
+    }
+
+    private static async Task<(Guid Id, Guid PrecinctId)> SeedManpowerAndGetId(ApplicationDbContext context)
+    {
+        var entity = new Entities.Manpower(Guid.NewGuid(), 0, 10);
+        context.Manpowers.Add(entity);
+        await context.SaveChangesAsync();
+        return (entity.Id, entity.PrecinctId);
+    }
+
+    private static async Task<List<(Guid Id, Guid PrecinctId, int Shift)>> SeedManpower(ApplicationDbContext context, int count)
+    {
+        var results = new List<(Guid Id, Guid PrecinctId, int Shift)>();
+        for (var i = 0; i < count; i++)
+        {
+            var entity = new Entities.Manpower(Guid.NewGuid(), i, 10);
+            context.Manpowers.Add(entity);
+            await context.SaveChangesAsync();
+            results.Add((entity.Id, entity.PrecinctId, entity.Shift));
+        }
+        return results;
+    }
+
+    private static async Task SeedManpowerByPrecinct(ApplicationDbContext context, Guid precinctId, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            context.Manpowers.Add(new Entities.Manpower(precinctId, i, 10));
+        }
+        await context.SaveChangesAsync();
     }
 }

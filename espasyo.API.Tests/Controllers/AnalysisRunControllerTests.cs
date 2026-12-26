@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using espasyo.API.Controllers;
+using espasyo.API.Data;
 using espasyo.API.Models;
 using espasyo.API.Services;
 using Microsoft.AspNetCore.Http;
@@ -15,7 +16,8 @@ namespace espasyo.API.Tests.Controllers;
 
 public class AnalysisRunControllerTests
 {
-    private static readonly AnalysisRunService SharedService = new();
+    private static ApplicationDbContext _context = TestDbContextFactory.Create();
+    private static readonly AnalysisRunService SharedService = new(_context);
 
     private static CreateAnalysisRunRequest NewRequest() => new("{ p: 1 }", "{ clusters: [] }", "{ quality: true }");
 

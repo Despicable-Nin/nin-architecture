@@ -8,6 +8,9 @@ public class IncidentService(ApplicationDbContext context) : IIncidentService
 {
     public async Task<Guid> CreateAsync(CreateIncidentCommand command)
     {
+        if (string.IsNullOrWhiteSpace(command.Title))
+            throw new ArgumentException("Incident title is required");
+
         var entity = new Entities.Incident(
             caseId: null,
             address: command.Title,
@@ -26,6 +29,9 @@ public class IncidentService(ApplicationDbContext context) : IIncidentService
 
     public async Task<BulkCreateResult> BulkCreateAsync(BulkCreateIncidentsCommand command)
     {
+        if (command.Incidents == null || !command.Incidents.Any())
+            throw new ArgumentException("At least one incident is required");
+
         var entities = command.Incidents!.Select(cmd =>
             new Entities.Incident(
                 caseId: null,
@@ -96,6 +102,7 @@ public class IncidentService(ApplicationDbContext context) : IIncidentService
     public async Task ClearAsync()
     {
         context.Incidents.RemoveRange(context.Incidents);
+        await context.SaveChangesAsync();
     }
 
     public Task<object> GenerateStatisticalForecastAsync(StatisticalForecastRequest request)

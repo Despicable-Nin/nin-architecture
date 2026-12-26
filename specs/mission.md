@@ -14,8 +14,8 @@ Provide data-driven crime prediction and resource optimization so that police co
 
 ## Success Criteria
 
-1. **All 48 endpoints** from espasyo.WebAPI migrated to espasyo.API with full EF Core persistence (no in-memory storage)
-2. **JWT auth enforced** on all business endpoints (currently disabled during discovery phase)
-3. **Frontend type sync** — DTOs in espasyo.API match `espasyo/nextjs-auth-app/src/types/` exactly
-4. **Integration tests** covering all 48 endpoints against Swagger/OpenAPI spec
+1. **Integration tests** covering all 48 endpoints against Swagger/OpenAPI spec
+2. **All 48 endpoints** from espasyo.WebAPI migrated to espasyo.API with full EF Core persistence (no in-memory storage) — ✅ Phase 1 complete
+3. **JWT auth enforced** on all business endpoints (only `UserController` login/refresh are `[AllowAnonymous]`)
+4. **Frontend type sync** — DTOs in espasyo.API match `espasyo/nextjs-auth-app/src/types/` exactly
 5. **Production readiness** — SQL Server connection, seeding strategy, migration pipeline verified

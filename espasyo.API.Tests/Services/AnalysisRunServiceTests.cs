@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using espasyo.API.Data;
 using espasyo.API.Models;
 using espasyo.API.Services;
 using Xunit;
@@ -9,7 +10,8 @@ namespace espasyo.API.Tests.Services;
 
 public class AnalysisRunServiceTests
 {
-    private readonly AnalysisRunService _service = new();
+    private static ApplicationDbContext _context = TestDbContextFactory.Create();
+    private readonly AnalysisRunService _service = new(_context);
 
     private static CreateAnalysisRunRequest CreateRequest() => new(
         "{ \"parameters\": 1 }",

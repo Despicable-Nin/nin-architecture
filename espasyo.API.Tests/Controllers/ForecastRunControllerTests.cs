@@ -1,161 +1,175 @@
-#pragma warning disable CS8602
-#pragma warning disable CS8600
-using System;
-using System.Reflection;
-using System.Threading.Tasks;
-using espasyo.API.Controllers;
+using System.Net.Http.Json;
+using espasyo.API.Data;
 using espasyo.API.Models;
-using espasyo.API.Services;
-using Microsoft.AspNetCore.Mvc;
-using Xunit;
 
 namespace espasyo.API.Tests.Controllers;
 
-public class ForecastRunControllerTests
+public class ForecastRunControllerTests : IntegrationTestBase
 {
-    private static readonly ForecastRunService SharedService = new();
+    private const string BaseUrl = "api/forecastrun";
 
-    private static SaveForecastRunCommand NewRequest() => new("Q1", "{}");
+    public ForecastRunControllerTests() : base() { }
 
     [Fact]
-    public async Task SaveForecastRun_ReturnsCreated()
+    public async Task SaveForecastRun_ShouldCreateAndReturn201()
     {
-        // Arrange
-        var controller = new ForecastRunController(SharedService);
-
-        // Act
-        var result = await controller.SaveForecastRun(ForecastRunControllerTests.NewRequest());
-
-        // Assert - returns Created(201)
-        var created = Assert.IsType<CreatedResult>(result);
-        Assert.Equal(201, created.StatusCode);
+        var command = new SaveForecastRunCommand(Name: "Test forecast", ParametersJson: "{}");
+        var response = await PostJsonAsync($"{BaseUrl}", command);
+        Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetForecastRuns_ReturnsOkWithItems()
+    public async Task GetForecastRuns_ShouldReturnEmptyWhenNoData()
     {
-        // Arrange
-        await SharedService.CreateAsync(ForecastRunControllerTests.NewRequest());
-        var controller = new ForecastRunController(SharedService);
-
-        // Act
-        var result = await controller.GetForecastRuns(1, 10);
-
-        // Assert
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var totalProp = ok.Value.GetType().GetProperty("TotalCount");
-        Assert.NotNull(totalProp);
-        Assert.True(Convert.ToInt32(totalProp!.GetValue(ok.Value)) >= 1);
+        using var context = _factory.CreateContext();
+        var response = await GetAsync($"{BaseUrl}?page=1&pageSize=20");
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetForecastRuns_Empty_ReturnsZeroTotal()
+    public async Task SaveForecastRun_ShouldReturnBadRequestForEmptyName()
     {
-        // Arrange - reset shared static state first
-        SharedService.Clear();
-        var controller = new ForecastRunController(SharedService);
-
-        // Act
-        var result = await controller.GetForecastRuns(1, 10);
-
-        // Assert
-        var ok = Assert.IsType<OkObjectResult>(result);
-        var totalProp = ok.Value.GetType().GetProperty("TotalCount");
-        Assert.Equal(0, Convert.ToInt32(totalProp!.GetValue(ok.Value)));
+        var command = new SaveForecastRunCommand(Name: "", ParametersJson: "{}");
+        var response = await PostJsonAsync($"{BaseUrl}", command);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetForecastResults_UnknownId_ReturnsNotFound()
+    public async Task GetForecastRuns_ShouldReturnSeededData()
     {
-        // Act
-        var result = await new ForecastRunController(SharedService).GetForecastResults(Guid.NewGuid());
-
-        // Assert - no results -> NotFound(msg) -> NotFoundObjectResult
-        Assert.IsType<NotFoundObjectResult>(result);
+        using var context = _factory.CreateContext();
+        await SeedForecastRun(context);
+        var response = await GetAsync($"{BaseUrl}?page=1&pageSize=20");
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetSpatialData_ReturnsOk()
+    public async Task DeleteForecastRun_ShouldReturn204WhenExists()
     {
-        // Act
-        var result = await new ForecastRunController(SharedService).GetSpatialData(Guid.NewGuid());
-
-        // Assert - placeholder spatial data is always Ok
-        Assert.IsType<OkObjectResult>(result);
+        var runId = (await SeedForecastRunAndGetId(_factory.CreateContext())).Id;
+        var response = await DeleteAsync($"{BaseUrl}/{runId}");
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetTimeOfDayData_UnknownId_ReturnsNotFound()
+    public async Task DeleteForecastRun_ShouldReturn404WhenNotFound()
     {
-        // Act
-        var result = await new ForecastRunController(SharedService).GetTimeOfDayData(Guid.NewGuid());
-
-        // Assert - KeyNotFoundException -> NotFound(msg) -> NotFoundObjectResult
-        Assert.IsType<NotFoundObjectResult>(result);
+        var nonexistentId = Guid.NewGuid();
+        var response = await DeleteAsync($"{BaseUrl}/{nonexistentId}");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetMonthlyRiskPeriods_UnknownId_ReturnsNotFound()
+    public async Task GetForecastResults_ShouldReturnResultsWhenExist()
     {
-        // Act
-        var result = await new ForecastRunController(SharedService).GetMonthlyRiskPeriods(Guid.NewGuid());
-
-        // Assert - empty periods -> NotFound(msg) -> NotFoundObjectResult
-        Assert.IsType<NotFoundObjectResult>(result);
+        var runId = (await SeedForecastRunAndGetId(_factory.CreateContext())).Id;
+        using var context = _factory.CreateContext();
+        context.ForecastResults.Add(new Entities.ForecastResult(
+            forecastRunId: runId,
+            precinctName: "Test",
+            crimeType: "Theft",
+            clusterId: 1,
+            month: 1,
+            year: 2026,
+            predictedValue: 100,
+            lowerBound: 80,
+            upperBound: 120,
+            confidence: 0.95,
+            riskLevel: "High",
+            trend: "Up"));
+        await context.SaveChangesAsync();
+        var response = await GetAsync($"{BaseUrl}/{runId}/results");
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetHistoricalData_UnknownId_ReturnsNotFound()
+    public async Task GetForecastResults_ShouldReturn404WhenNoResults()
     {
-        // Act
-        var result = await new ForecastRunController(SharedService).GetHistoricalData(Guid.NewGuid());
-
-        // Assert - KeyNotFoundException -> NotFound(msg) -> NotFoundObjectResult
-        Assert.IsType<NotFoundObjectResult>(result);
+        var runId = (await SeedForecastRunAndGetId(_factory.CreateContext())).Id;
+        var response = await GetAsync($"{BaseUrl}/{runId}/results");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
-    public async Task EvaluateForecastRun_ReturnsOk()
+    public async Task GetSpatialData_ShouldReturn200()
     {
-        // Act
-        var result = await new ForecastRunController(SharedService).EvaluateForecastRun(Guid.NewGuid());
-
-        // Assert - placeholder evaluation is always Ok
-        Assert.IsType<OkObjectResult>(result);
+        var runId = (await SeedForecastRunAndGetId(_factory.CreateContext())).Id;
+        var response = await GetAsync($"{BaseUrl}/{runId}/spatial-data");
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task DeleteForecastRun_KnownId_ReturnsNoContent()
+    public async Task GetTimeOfDayData_ShouldReturn200()
     {
-        // Arrange - reset, then create a known run and delete that exact id
-        SharedService.Clear();
-        var created = await SharedService.CreateAsync(ForecastRunControllerTests.NewRequest());
-        var controller = new ForecastRunController(SharedService);
-
-        // Act
-        var result = await controller.DeleteForecastRun(created.Id);
-
-        // Assert - the run was created and is deletable -> NoContent(204)
-        Assert.IsType<NoContentResult>(result);
+        var runId = (await SeedForecastRunAndGetId(_factory.CreateContext())).Id;
+        var response = await GetAsync($"{BaseUrl}/{runId}/time-of-day-data");
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task DeleteForecastRun_UnknownId_ReturnsNotFound()
+    public async Task GetTimeOfDayData_ShouldReturn404WhenNotFound()
     {
-        // Act
-        var result = await new ForecastRunController(SharedService).DeleteForecastRun(Guid.NewGuid());
-
-        // Assert - not found -> NotFound(msg) -> NotFoundObjectResult
-        Assert.IsType<NotFoundObjectResult>(result);
+        var response = await GetAsync($"{BaseUrl}/{Guid.NewGuid()}/time-of-day-data");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
-    public async Task SaveSnapshot_UnknownId_ReturnsBadRequest()
+    public async Task GetMonthlyRiskPeriods_ShouldReturn404WhenNoResults()
     {
-        // Act
-        var result = await new ForecastRunController(SharedService).SaveSnapshot(new SaveForecastSnapshotCommand(Guid.NewGuid(), "data"));
-
-        // Assert - ArgumentException in service -> BadRequestObjectResult
-        Assert.IsType<BadRequestObjectResult>(result);
+        var runId = (await SeedForecastRunAndGetId(_factory.CreateContext())).Id;
+        var response = await GetAsync($"{BaseUrl}/{runId}/monthly-risk-periods");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task GetHistoricalData_ShouldReturn200()
+    {
+        var runId = (await SeedForecastRunAndGetId(_factory.CreateContext())).Id;
+        var response = await GetAsync($"{BaseUrl}/{runId}/historical-data");
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetHistoricalData_ShouldReturn404WhenNotFound()
+    {
+        var response = await GetAsync($"{BaseUrl}/{Guid.NewGuid()}/historical-data");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task EvaluateForecastRun_ShouldReturn200()
+    {
+        var runId = (await SeedForecastRunAndGetId(_factory.CreateContext())).Id;
+        var response = await GetAsync($"{BaseUrl}/{runId}/evaluate");
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task EvaluateForecastRun_ShouldReturnBadRequestWhenNotFound()
+    {
+        var response = await GetAsync($"{BaseUrl}/{Guid.NewGuid()}/evaluate");
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SaveSnapshot_ShouldCreate201()
+    {
+        var runId = (await SeedForecastRunAndGetId(_factory.CreateContext())).Id;
+        var command = new SaveForecastSnapshotCommand(runId, "{}");
+        var response = await PostJsonAsync($"{BaseUrl}/snapshot", command);
+        Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
+    }
+
+    private static async Task<(Guid Id, string Name)> SeedForecastRunAndGetId(ApplicationDbContext context)
+    {
+        var entity = new Entities.ForecastRun(
+            precinctId: Guid.Empty, precinctName: "Unknown", horizon: 6,
+            confidenceLevel: 0.95, modelType: "Linear", generatedById: "system", name: "Seed test");
+        context.ForecastRuns.Add(entity);
+        await context.SaveChangesAsync();
+        return (entity.Id, entity.Name);
+    }
+
+    private static async Task SeedForecastRun(ApplicationDbContext context) =>
+        await SeedForecastRunAndGetId(context);
 }

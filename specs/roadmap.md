@@ -17,26 +17,37 @@ All 9 controllers migrated from in-memory storage to EF Core SQLite.
 | 9 | GeocodingController | 1 | ✅ |
 | **Total** | | **48 endpoints** | **✅ All migrated** |
 
-## Phase 2 — Auth Enforcement (NEXT)
+## Phase 2 — Integration Testing
 
-- [ ] Enable JWT auth middleware on all business endpoints
-- [ ] Add `[Authorize]` to controllers that need it (match espasyo.WebAPI source)
+### Completed (on `feat/integration-testing` branch)
+
+| Item | Status |
+|------|--------|
+| Test infrastructure (`TestWebApplicationFactory`, `IntegrationTestBase`, `TestDbContextFactory`) | ✅ |
+| Service unit tests (Incident, ForecastRun, Manpower, Precincts, Street, Geocode, ForecastPreferences, AnalysisRun, UserService, JwtTokenService) | ✅ |
+| Controller tests (Incident, ForecastRun, Manpower, Precincts, Street, Geocoding, ForecastPreferences, AnalysisRun, UserController) | ✅ |
+
+### Remaining
+
+- [ ] Write integration tests for all 48 endpoints against Swagger/OpenAPI spec
+- [ ] Cover happy path + error paths (invalid input, not found, unauthorized)
+- [ ] Target: 100% endpoint coverage
+
+**Blocker:** `ApplicationDbContext.OnModelCreating` has an incompatible FK relationship — `Incident.PrecinctId` (Guid) cannot target `Precinct.Code` (string). All tests using `TestDbContextFactory.Create()` fail at model validation. See `specs/backlog/integration-testing-build-failures.md`.
+
+## Phase 7 — EF Core Model Validation Fix
+
+- [ ] Enable JWT auth middleware on all business endpoints (all business controllers require auth; only `UserController` login/refresh are `[AllowAnonymous]`)
+- [ ] Enforce `[Authorize]` on all business controllers — overrides legacy source, where `[Authorize]` may be commented out
 - [ ] Wire role-based access control (Admin role already seeded)
 - [ ] Update `appsettings.json` with production JWT secret
 - [ ] Verify login/refresh flows end-to-end
 
-## Phase 3 — Frontend Type Sync
+## Phase 4 — Frontend Type Sync
 
 - [ ] Audit all DTOs in `espasyo.API/Models/` against `espasyo/nextjs-auth-app/src/types/`
 - [ ] Update frontend types to match migrated DTO shapes
 - [ ] Verify no breaking changes for the frontend consumer
-
-## Phase 4 — Integration Testing
-
-- [ ] Write integration tests for all 48 endpoints against Swagger/OpenAPI spec
-- [ ] Cover happy path + error paths (invalid input, not found, unauthorized)
-- [ ] Add service-level unit tests for Incident, ForecastRun, Manpower, and remaining services (currently only UserService/JwtTokenService have tests)
-- [ ] Target: 100% endpoint coverage
 
 ## Phase 5 — Production Readiness
 

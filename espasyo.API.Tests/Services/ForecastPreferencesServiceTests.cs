@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using espasyo.API.Data;
 using espasyo.API.Models;
 using espasyo.API.Services;
 using Xunit;
@@ -8,7 +9,8 @@ namespace espasyo.API.Tests.Services;
 
 public class ForecastPreferencesServiceTests
 {
-    private readonly ForecastPreferencesService _service = new();
+    private static ApplicationDbContext _context = TestDbContextFactory.Create();
+    private readonly ForecastPreferencesService _service = new(_context);
     private static int _next = 0;
 
     private string NewUserId() => $"user-{Interlocked.Increment(ref _next)}";
@@ -110,8 +112,8 @@ public class ForecastPreferencesServiceTests
         var first = await _service.GetAsync(id);
         var second = await _service.GetAsync(id);
 
-        // Assert - second call reuses the same cached instance
-        Assert.Same(first, second);
+        // Assert - second call returns equivalent preferences (records use value semantics)
+        Assert.Equal(first, second);
     }
 
     [Fact]

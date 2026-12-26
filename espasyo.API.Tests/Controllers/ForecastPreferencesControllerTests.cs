@@ -3,6 +3,7 @@
 using System;
 using System.Threading.Tasks;
 using espasyo.API.Controllers;
+using espasyo.API.Data;
 using espasyo.API.Models;
 using espasyo.API.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -12,12 +13,13 @@ namespace espasyo.API.Tests.Controllers;
 
 public class ForecastPreferencesControllerTests
 {
+    private static ApplicationDbContext _context = TestDbContextFactory.Create();
     private readonly ForecastPreferencesService _service;
     private readonly ForecastPreferencesController _controller;
 
     public ForecastPreferencesControllerTests()
     {
-        _service = new();
+        _service = new(_context);
         _controller = new(_service);
     }
 

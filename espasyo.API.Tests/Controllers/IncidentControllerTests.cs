@@ -70,6 +70,8 @@ public class IncidentControllerTests : IntegrationTestBase
     {
         // Arrange
         var context = _factory.CreateContext();
+        await context.Incidents.AddAsync(new Entities.Incident(null, "GetById test", "High", "Theft", string.Empty, string.Empty, "desc", DateTimeOffset.UtcNow));
+        await context.SaveChangesAsync();
         var incidentId = (await context.Incidents.FirstAsync<Entities.Incident>()).Id;
 
         // Act
